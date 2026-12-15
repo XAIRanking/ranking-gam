@@ -251,3 +251,26 @@ def test_padding_ranks_last(metric):
 def test_metrics_on_cuda_match_cpu():
     scores, labels = torch.randn(4, 6), torch.randint(0, 3, (4, 6)).float()
     torch.testing.assert_close(ndcg(scores.cuda(), labels.cuda(), k=3).cpu(), ndcg(scores, labels, k=3))
+
+
+@pytest.mark.parametrize("bad", [math.nan, math.inf, -math.inf])
+@pytest.mark.parametrize("metric", [ndcg, mrr, average_precision])
+def test_nonfinite_scores_raise(metric, bad):
+    labels = torch.tensor([[1.0, 0.0, -1.0]])
+    mask = torch.tensor([[True, True, False]])
+    with pytest.raises(ValueError, match="NaN or infinity"):
+        metric(torch.tensor([[bad, 0.0, 0.0]]), labels, mask)
+    with pytest.raises(ValueError, match="NaN or infinity"):
+        metric(torch.tensor([[0.0, bad, 0.0]]), labels)
+    padded = torch.tensor([[2.0, 1.0, bad]])  # padded through the mask and through the label -1
+    expected = metric(padded[:, :2], labels[:, :2])
+    torch.testing.assert_close(metric(padded, labels, mask), expected)
+    torch.testing.assert_close(metric(padded, labels), expected)
+
+
+@pytest.mark.parametrize("dtype", [torch.float32, torch.float64])
+@pytest.mark.parametrize("metric, expected", [(ndcg, 1.0), (mrr, 0.5), (average_precision, 0.5)])
+def test_metrics_keep_score_dtype(metric, expected, dtype):
+    scores, labels = torch.tensor([[3.0, 2.0]], dtype=dtype), torch.tensor([[0, 1]])  # int64 labels
+    value = metric(scores, labels)
+    assert value.dtype == dtype and value.item() == pytest.approx(0.63092975 if metric is ndcg else expected)

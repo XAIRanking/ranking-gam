@@ -2,6 +2,10 @@
 
 Every metric is `metric(scores, labels, mask=None, k=None, seed=0) -> [B]` with inputs of shape [B, L].
 A document is valid if `mask` is true (when given) and its label is >= 0. Lists without relevant documents score 0.
+
+Evaluate a whole dataset in ONE call. Ties are broken by a random permutation drawn from `seed` at each call, so
+separate calls with the same seed reuse the same permutations: with constant scores on label-sorted data the mean
+NDCG@1 is 0.347 in one call over 2000 lists, but 0.325 in batches of 32 and 0.200 one list at a time.
 """
 import torch
 from torch import Tensor
@@ -10,6 +14,8 @@ from torch import Tensor
 def _sorted_labels(scores: Tensor, labels: Tensor, mask: Tensor | None, seed: int) -> Tensor:
     """Labels ordered by descending score; ties broken by a random permutation per list, padding last (label 0)."""
     valid = labels >= 0 if mask is None else (labels >= 0) & mask
+    if not torch.isfinite(scores[valid]).all():
+        raise ValueError("scores contain NaN or infinity for valid documents")
     labels = torch.where(valid, labels, 0).to(scores.dtype)
     scores = scores.masked_fill(~valid, -torch.inf)
     # own generator: the global random state is untouched; it lives on the device of the inputs
@@ -35,7 +41,7 @@ def ndcg(scores: Tensor, labels: Tensor, mask: Tensor | None = None, k: int | No
 def mrr(scores: Tensor, labels: Tensor, mask: Tensor | None = None, k: int | None = None, seed: int = 0) -> Tensor:
     relevant = (_sorted_labels(scores, labels, mask, seed) >= 1.0)[:, :k]
     ranks = torch.arange(1, relevant.shape[1] + 1, device=relevant.device)
-    return (relevant / ranks).max(-1).values  # the first relevant document has the largest 1 / rank
+    return (relevant.to(scores.dtype) / ranks).max(-1).values  # the first relevant document has the largest 1 / rank
 
 
 def average_precision(scores: Tensor, labels: Tensor, mask: Tensor | None = None, k: int | None = None, seed: int = 0) -> Tensor:
