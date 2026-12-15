@@ -54,7 +54,7 @@ def check_keras_internals():
         reduced = tfr_losses.get(key + "_loss", reduction=red.SUM_OVER_BATCH_SIZE)(y, p).numpy()
         assert unreduced.size == expected, (key, unreduced.shape)
         # zero-loss elements (all-zero list, padding, diagonal) are counted in the divisor
-        assert (unreduced == 0).any() or key in ("softmax", "list_mle"), (key, "no zero element")
+        assert (unreduced == 0).any() or key == "list_mle", (key, "no zero element")
         np.testing.assert_allclose(reduced, unreduced.sum() / expected, rtol=1e-6)
         print("loss", key, "unreduced shape", unreduced.shape, "divisor", expected)
 
@@ -104,7 +104,8 @@ def cname(i):
 def build_network(D, K, use_bn, seed, x, context, mask):
     tf.keras.backend.clear_session()
     tf.random.set_seed(seed)
-    num = lambda n: tf.feature_column.numeric_column(n, shape=(1,))  # noqa: E731
+    dtype = tf.as_dtype(tf.keras.backend.floatx())
+    num = lambda n: tf.feature_column.numeric_column(n, shape=(1,), dtype=dtype)  # noqa: E731
     net = gam.GAMRankingNetwork(
         context_feature_columns={cname(k): num(cname(k)) for k in range(K)} or None,
         example_feature_columns={fname(j): num(fname(j)) for j in range(D)},
@@ -119,9 +120,10 @@ def build_network(D, K, use_bn, seed, x, context, mask):
 
 
 def make_features(x, context):
-    f = {fname(j): tf.constant(x[..., j:j + 1]) for j in range(x.shape[-1])}
+    dtype = tf.keras.backend.floatx()  # float64 for the case fixtures, float32 for the training file
+    f = {fname(j): tf.constant(x[..., j:j + 1], dtype=dtype) for j in range(x.shape[-1])}
     if context is not None and context.shape[-1]:
-        f.update({cname(k): tf.constant(context[:, k:k + 1]) for k in range(context.shape[-1])})
+        f.update({cname(k): tf.constant(context[:, k:k + 1], dtype=dtype) for k in range(context.shape[-1])})
     return f
 
 
@@ -167,7 +169,7 @@ def set_state(slots, state):
     """Restores every variable and checks the restore is exact."""
     for k, vs in slots.items():
         for g, v in enumerate(vs):
-            v.assign(state[k][g])
+            v.assign(state[k][g].astype(v.dtype.as_numpy_dtype))
     now = get_state(slots)
     assert all(np.array_equal(now[k], state[k]) for k in state)
 
@@ -178,8 +180,9 @@ def components(net, slots, x, context, mask, training):
     Padded positions are filled cyclically exactly as the original does, then zeroed.
     """
     nd_indices, _ = utils.padded_nd_indices(is_valid=tf.constant(mask))
-    xp = tf.reshape(tf.gather_nd(tf.constant(x), nd_indices), [B * L, -1])
-    mask_f = tf.constant(mask.astype(F32))[..., None]
+    dtype = tf.keras.backend.floatx()
+    xp = tf.reshape(tf.gather_nd(tf.constant(x, dtype=dtype), nd_indices), [B * L, -1])
+    mask_f = tf.constant(mask, dtype=dtype)[..., None]
 
     def run(layers, cur, softmax=False):
         for layer in layers:
@@ -193,10 +196,12 @@ def components(net, slots, x, context, mask, training):
     if context is not None and context.shape[-1]:
         w = 0
         for k in range(context.shape[-1]):
-            c = tf.reshape(tf.tile(tf.constant(context[:, k:k + 1])[:, None, :], [1, L, 1]), [B * L, 1])
+            c = tf.reshape(tf.tile(tf.constant(context[:, k:k + 1], dtype=dtype)[:, None, :], [1, L, 1]), [B * L, 1])
             w += run(net._per_context_feature_layers[cname(k)], c, softmax=True)
         weights = tf.reshape(w, [B, L, D]) * mask_f
     logits = tf.reduce_sum(sub * weights, -1) if weights is not None else tf.reduce_sum(sub, -1)
+    for t in (sub, logits, weights):
+        assert t is None or t.dtype.name == dtype, (t.dtype, dtype)
     return sub.numpy(), None if weights is None else weights.numpy(), logits.numpy()
 
 
@@ -206,7 +211,8 @@ def make_loss(key):
 
 def adagrad_step(net, tvars, opt, loss_obj, features, labels, mask):
     with tf.GradientTape() as tape:
-        loss = loss_obj(labels, net(features, training=True, mask=mask))
+        # the v0.3.1 losses cast to float32 internally, so the (possibly float64) logits are cast here
+        loss = loss_obj(labels, tf.cast(net(features, training=True, mask=mask), tf.float32))
     grads = tape.gradient(loss, tvars)
     assert all(g is not None for g in grads)
     opt.apply_gradients(zip(grads, tvars))
@@ -233,6 +239,15 @@ def make_inputs(D, K, seed):
 
 
 def run_case(name, D, K, use_bn, seed):
+    """Measures one case with the network in float64; arrays are stored as float32."""
+    tf.keras.backend.set_floatx("float64")
+    try:
+        return _run_case(name, D, K, use_bn, seed)
+    finally:
+        tf.keras.backend.set_floatx("float32")
+
+
+def _run_case(name, D, K, use_bn, seed):
     x, context, mask, labels, untied, scores = make_inputs(D, K, seed)
     ctx = context if K else None
     net = build_network(D, K, use_bn, seed, x, ctx, mask)
@@ -259,13 +274,15 @@ def run_case(name, D, K, use_bn, seed):
 
     # inference mode
     set_state(slots, state)
-    logits = net(features, training=False, mask=mask_tf).numpy()
+    logits_tf = net(features, training=False, mask=mask_tf)
+    assert logits_tf.dtype == tf.float64
+    logits = logits_tf.numpy()
     sub, w, recomb = components(net, slots, x, ctx, mask, training=False)
     err_eval = np.abs(recomb - logits).max()
-    np.testing.assert_allclose(recomb, logits, rtol=1e-5, atol=1e-5)
-    out.update({"eval/logits": logits, "eval/subscores": sub})
+    np.testing.assert_allclose(recomb, logits, rtol=1e-9, atol=1e-9)
+    out.update({"eval/logits": logits.astype(F32), "eval/subscores": sub.astype(F32)})
     if K:
-        out["eval/context_weights"] = w
+        out["eval/context_weights"] = w.astype(F32)
 
     # training mode: network call first (its moving statistics are state_after)
     set_state(slots, state)
@@ -274,12 +291,12 @@ def run_case(name, D, K, use_bn, seed):
     set_state(slots, state)
     sub, w, recomb = components(net, slots, x, ctx, mask, training=True)
     err_train = np.abs(recomb - logits).max()
-    np.testing.assert_allclose(recomb, logits, rtol=1e-5, atol=1e-5)
+    np.testing.assert_allclose(recomb, logits, rtol=1e-9, atol=1e-9)
     for k, v in get_state(slots).items():  # both paths must update the statistics alike
         np.testing.assert_allclose(v, after[k], rtol=1e-6, atol=1e-6)
-    out.update({"train/logits": logits, "train/subscores": sub})
+    out.update({"train/logits": logits.astype(F32), "train/subscores": sub.astype(F32)})
     if K:
-        out["train/context_weights"] = w
+        out["train/context_weights"] = w.astype(F32)
     out.update({"state_after/" + k: v for k, v in after.items() if k.endswith((".mean", ".var"))})
 
     # losses and gradients, training mode
@@ -288,7 +305,7 @@ def run_case(name, D, K, use_bn, seed):
         set_state(slots, state)
         with tf.GradientTape() as tape:
             lab = tf.constant(untied if key == "list_mle" else labels)
-            loss = make_loss(key)(lab, net(features, training=True, mask=mask_tf))
+            loss = make_loss(key)(lab, tf.cast(net(features, training=True, mask=mask_tf), tf.float32))
         grads = tape.gradient(loss, [v for _, v in tvars])
         assert all(g is not None for g in grads)
         out["loss/%s/value" % key] = np.float32(loss.numpy())
@@ -302,9 +319,10 @@ def run_case(name, D, K, use_bn, seed):
     grid = np.linspace(-3, 3, 50).astype(F32)
     cols = []
     for j in range(D):
-        cur = tf.constant(grid[:, None])
+        cur = tf.constant(grid[:, None], dtype=tf.float64)
         for layer in net._per_example_feature_layers[fname(j)]:
             cur = layer(cur, training=False)
+        assert cur.dtype == tf.float64
         cols.append(cur.numpy()[:, 0])
     out.update({"grid/x": grid, "grid/subscores": np.stack(cols, -1).astype(F32)})
     set_state(slots, state)  # the grid is evaluated in inference mode: nothing may have changed

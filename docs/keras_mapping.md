@@ -5,8 +5,20 @@ Source paths are relative to the parent folder (`tensorflow_ranking/python/...`)
 
 ## Contradictions with the spec
 
-None found. Every internal the spec relies on was confirmed by `check_keras_internals()` in
-`tests/legacy_tf_runner.py` (results below). Two details the spec leaves implicit:
+No semantic contradiction. One precision finding that comes from the plan, not the spec:
+
+- **Precision of the fixtures.** A first version measured the five case files with the network in float32. In training mode
+  those files carried TensorFlow rounding noise above the agreed tolerances (train logits up to 2.9x, softmax gradients of `large`
+  up to 5.8x, mostly bias gradients that are analytically zero). The reviewer's float64 rerun from the same weights agreed with a
+  PyTorch float64 replica within 0.071x of tolerance. The five case files are therefore measured with the original network under
+  `tf.keras.backend.set_floatx('float64')` (training, state, logits, sub-scores, weights, gradients, grid) and stored as float32;
+  the stored weights are the float32-rounded values, and every measurement restores exactly those. The v0.3.1 losses hard-code
+  float32 casts, so logits are cast to float32 just before the loss (the float32 loss is the only remaining noise source; the
+  largest |gradient| of `linears.0.bias` and `linears.1.bias` for softmax in `large` is 7e-14). `legacy_training.npz` and
+  `check_keras_internals` stay float32, as the PyTorch training parity runs in float32. PyTorch tests of the five case files should
+  therefore build the model in float64 from the stored weights.
+
+Two details the spec leaves implicit:
 
 - ListMLE shuffles tied labels with a fresh random draw on every call, so two calls with tied labels
   differ. Fixtures therefore use `labels_untied` for `list_mle` (as the spec says).
