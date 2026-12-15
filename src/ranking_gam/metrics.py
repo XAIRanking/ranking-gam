@@ -1,0 +1,46 @@
+"""Per-list ranking metrics transcribed from TF-Ranking v0.3.1 (`metrics_impl.py`).
+
+Every metric is `metric(scores, labels, mask=None, k=None, seed=0) -> [B]` with inputs of shape [B, L].
+A document is valid if `mask` is true (when given) and its label is >= 0. Lists without relevant documents score 0.
+"""
+import torch
+from torch import Tensor
+
+
+def _sorted_labels(scores: Tensor, labels: Tensor, mask: Tensor | None, seed: int) -> Tensor:
+    """Labels ordered by descending score; ties broken by a random permutation per list, padding last (label 0)."""
+    valid = labels >= 0 if mask is None else (labels >= 0) & mask
+    labels = torch.where(valid, labels, 0).to(scores.dtype)
+    scores = scores.masked_fill(~valid, -torch.inf)
+    # own generator: the global random state is untouched; it lives on the device of the inputs
+    generator = torch.Generator(scores.device).manual_seed(seed)
+    perm = torch.rand(scores.shape, generator=generator, device=scores.device).argsort(-1)  # one per list
+    order = torch.sort(scores.gather(1, perm), dim=-1, descending=True, stable=True).indices
+    return labels.gather(1, perm).gather(1, order)
+
+
+def _rank_discount(labels: Tensor) -> Tensor:
+    return 1 / torch.log2(torch.arange(2, labels.shape[1] + 2, device=labels.device).to(labels))
+
+
+def ndcg(scores: Tensor, labels: Tensor, mask: Tensor | None = None, k: int | None = None, seed: int = 0) -> Tensor:
+    full = _sorted_labels(scores, labels, mask, seed)
+    ranked, ideal = full[:, :k], torch.sort(full, dim=-1, descending=True).values[:, :k]
+    discount = _rank_discount(ranked)
+    dcg = ((2.0 ** ranked - 1) * discount).sum(-1)
+    max_dcg = ((2.0 ** ideal - 1) * discount).sum(-1)
+    return torch.where(max_dcg > 0, dcg / torch.where(max_dcg > 0, max_dcg, 1.0), 0.0)
+
+
+def mrr(scores: Tensor, labels: Tensor, mask: Tensor | None = None, k: int | None = None, seed: int = 0) -> Tensor:
+    relevant = (_sorted_labels(scores, labels, mask, seed) >= 1.0)[:, :k]
+    ranks = torch.arange(1, relevant.shape[1] + 1, device=relevant.device)
+    return (relevant / ranks).max(-1).values  # the first relevant document has the largest 1 / rank
+
+
+def average_precision(scores: Tensor, labels: Tensor, mask: Tensor | None = None, k: int | None = None, seed: int = 0) -> Tensor:
+    relevant = (_sorted_labels(scores, labels, mask, seed) >= 1.0)[:, :k].to(scores.dtype)
+    ranks = torch.arange(1, relevant.shape[1] + 1, device=relevant.device)
+    total = relevant.sum(-1)  # relevant documents in the top k, as in v0.3.1
+    ap = (relevant.cumsum(-1) / ranks * relevant).sum(-1)
+    return torch.where(total > 0, ap / torch.where(total > 0, total, 1.0), 0.0)

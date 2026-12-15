@@ -1,4 +1,5 @@
 """PyTorch-only tests of the towers and the model."""
+import math
 import re
 from pathlib import Path
 
@@ -6,6 +7,7 @@ import pytest
 import torch
 
 from ranking_gam.losses import LOSSES
+from ranking_gam.metrics import average_precision, mrr, ndcg
 from ranking_gam.models.gam import RankingGAM, fill_indices
 from ranking_gam.models.subnetworks import GroupedTower
 
@@ -196,3 +198,56 @@ def test_losses_are_finite_without_relevant_documents(name, dtype):
     loss = LOSSES[name](logits, torch.zeros(3, 4, dtype=torch.float64))  # labels in another dtype
     loss.backward()
     assert loss.dtype == dtype and torch.isfinite(loss) and torch.isfinite(logits.grad).all()
+
+
+def test_ndcg_by_hand():
+    value = ndcg(torch.tensor([[1.0, 3.0, 2.0]]), torch.tensor([[2.0, 0.0, 1.0]]))
+    expected = (1 / math.log2(3) + 3 / 2) / (3 + 1 / math.log2(3))
+    assert value.item() == pytest.approx(expected, rel=1e-6)
+
+
+@pytest.mark.parametrize("metric", [ndcg, mrr, average_precision])
+def test_no_relevant_documents_scores_zero(metric):
+    assert metric(torch.tensor([[1.0, 2.0, 3.0]]), torch.zeros(1, 3)).tolist() == [0.0]
+
+
+def test_map_at_k_divides_by_relevant_in_top_k():
+    scores = torch.tensor([[3.0, 2.0, 1.0]])
+    assert average_precision(scores, torch.tensor([[1.0, 0.0, 1.0]]), k=1).item() == 1.0
+
+
+def test_mrr_respects_k():
+    scores, labels = torch.tensor([[3.0, 2.0, 1.0]]), torch.tensor([[0.0, 0.0, 1.0]])
+    assert mrr(scores, labels, k=2).item() == 0.0
+    assert mrr(scores, labels, k=3).item() == pytest.approx(1 / 3)
+    assert mrr(scores, labels, k=10).item() == pytest.approx(1 / 3)  # k larger than the list
+
+
+def test_relevance_threshold_is_one():
+    scores, labels = torch.tensor([[1.0, 0.0]]), torch.tensor([[0.5, 0.0]])
+    assert mrr(scores, labels).item() == 0.0 and average_precision(scores, labels).item() == 0.0
+
+
+def test_constant_scores_are_not_rewarded():
+    labels = torch.tensor([[4.0, 3, 2, 1, 0]]).repeat(2000, 1)  # sorted by label, as a file might be
+    scores = torch.zeros(2000, 5)
+    value = ndcg(scores, labels, k=1)
+    assert 0.3 < value.mean().item() < 0.45  # expected (15 + 7 + 3 + 1 + 0) / 5 / 15 = 0.347
+    torch.testing.assert_close(ndcg(scores, labels, k=1, seed=0), value)
+    state = torch.get_rng_state()
+    ndcg(scores, labels, k=1, seed=3)
+    assert torch.equal(torch.get_rng_state(), state)
+
+
+@pytest.mark.parametrize("metric", [ndcg, mrr, average_precision])
+def test_padding_ranks_last(metric):
+    scores, labels = torch.tensor([[-1e6, -1e6, 0.0]]), torch.tensor([[1.0, 0.0, -1.0]])
+    mask = torch.tensor([[True, True, False]])
+    torch.testing.assert_close(metric(scores, labels, mask), metric(scores[:, :2], labels[:, :2]))
+    torch.testing.assert_close(metric(scores, labels), metric(scores[:, :2], labels[:, :2]))  # label -1 alone
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a GPU")
+def test_metrics_on_cuda_match_cpu():
+    scores, labels = torch.randn(4, 6), torch.randint(0, 3, (4, 6)).float()
+    torch.testing.assert_close(ndcg(scores.cuda(), labels.cuda(), k=3).cpu(), ndcg(scores, labels, k=3))

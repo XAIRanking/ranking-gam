@@ -6,6 +6,7 @@ import pytest
 import torch
 
 from ranking_gam.losses import LOSSES
+from ranking_gam.metrics import average_precision, mrr, ndcg
 from ranking_gam.models.gam import RankingGAM
 
 HERE = Path(__file__).parent
@@ -119,3 +120,17 @@ def test_losses_and_gradients(name, loss_name):
     grads = torch.autograd.grad(value, list(params.values()))
     for (k, _), g in zip(params.items(), grads):
         assert_close(f"{tag}/grad/{k}", g, expected[k], rtol=1e-4, atol=1e-5)
+
+
+METRICS = {"ndcg": ndcg, "mrr": mrr, "map": average_precision}
+
+
+@pytest.mark.parametrize("name", ["plain", "large"])
+def test_metrics(name):
+    case = load_case(name)
+    scores, labels = torch.tensor(case["metric_scores"]), torch.tensor(case["labels"])
+    for key in [k for k in case if k.startswith("metric/")]:
+        metric, suffix = key[len("metric/"):].split("_")
+        value = METRICS[metric](scores, labels, k=None if suffix == "full" else int(suffix))
+        assert value.shape == (len(labels),)
+        assert_close(f"{name}/{key}", value, case[key], **TOL)
