@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 import torch
 
+from ranking_gam.losses import LOSSES
 from ranking_gam.models.gam import RankingGAM
 
 HERE = Path(__file__).parent
@@ -100,3 +101,21 @@ def test_shape_grid(name, dtype):
     grid = torch.tensor(case["grid/x"], dtype=dtype)[:, None].repeat(1, model.num_features)
     out = model.item_tower(grid.unsqueeze(-1)).squeeze(-1)
     assert_close(f"{name}/{dtype}/grid", out, case["grid/subscores"], **TOL)
+
+
+@pytest.mark.parametrize("loss_name", LOSSES)
+@pytest.mark.parametrize("name", CASES)
+def test_losses_and_gradients(name, loss_name):
+    case = load_case(name)
+    model, out = run(case, torch.float64, "train")
+    labels = torch.tensor(case["labels_untied" if loss_name == "list_mle" else "labels"])
+    value = LOSSES[loss_name](out.logits, labels)
+    tag = f"{name}/loss/{loss_name}"
+    assert value.shape == () and value.dtype == torch.float64
+    assert_close(f"{tag}/value", value, case[f"loss/{loss_name}/value"], rtol=1e-4, atol=1e-5)
+    params = dict(model.named_parameters())
+    expected = {k[len(f"loss/{loss_name}/grad/"):]: v for k, v in case.items() if k.startswith(f"loss/{loss_name}/grad/")}
+    assert expected.keys() == params.keys()
+    grads = torch.autograd.grad(value, list(params.values()))
+    for (k, _), g in zip(params.items(), grads):
+        assert_close(f"{tag}/grad/{k}", g, expected[k], rtol=1e-4, atol=1e-5)

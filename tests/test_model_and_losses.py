@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 import torch
 
+from ranking_gam.losses import LOSSES
 from ranking_gam.models.gam import RankingGAM, fill_indices
 from ranking_gam.models.subnetworks import GroupedTower
 
@@ -149,3 +150,49 @@ def test_cuda_matches_cpu():
     mask = torch.tensor([[1, 1, 0, 1, 0]] * 3).bool()
     expected = model(x, c, mask)
     assert torch.allclose(model.cuda()(x.cuda(), c.cuda(), mask.cuda()).cpu(), expected, atol=1e-5)
+
+
+def toy(L=4, dtype=torch.float64):
+    g = torch.Generator().manual_seed(1)
+    logits = torch.randn(3, L, generator=g, dtype=dtype)
+    labels = torch.tensor([[0., 1, 2, 3], [3, 1, 2, 0], [1, 0, 3, 2]], dtype=dtype)[:, :L]
+    return logits, labels
+
+
+@pytest.mark.parametrize("name", LOSSES)
+def test_mask_equals_negative_labels(name):
+    logits, labels = toy()
+    mask = torch.tensor([[1, 1, 1, 0], [1, 0, 1, 1], [1, 1, 1, 1]]).bool()
+    by_mask = LOSSES[name](logits, labels, mask)
+    by_label = LOSSES[name](logits, labels.masked_fill(~mask, -1.0))
+    torch.testing.assert_close(by_mask, by_label)
+
+
+@pytest.mark.parametrize("name", ["approx_ndcg", "softmax", "pairwise_logistic", "mean_squared"])
+def test_padding_length_changes_only_the_divisor(name):
+    logits, labels = toy()
+    pad = (0, 4)
+    padded = LOSSES[name](torch.nn.functional.pad(logits, pad), torch.nn.functional.pad(labels, pad, value=-1.0))
+    factor = 0.5 if name in ("pairwise_logistic", "mean_squared") else 1.0
+    torch.testing.assert_close(padded, factor * LOSSES[name](logits, labels))
+
+
+def test_pairwise_logistic_zero_gradient_at_ties():
+    logits = torch.zeros(1, 2, requires_grad=True)
+    LOSSES["pairwise_logistic"](logits, torch.tensor([[1.0, 0.0]])).backward()
+    assert logits.grad.tolist() == [[0.0, 0.0]]
+
+
+def test_list_mle_padding_constant():
+    loss = LOSSES["list_mle"](torch.tensor([[-20.0, 0.0]], dtype=torch.float64), torch.tensor([[1.0, -1.0]], dtype=torch.float64))
+    assert loss.item() == pytest.approx(0.047376, abs=1e-6)
+
+
+@pytest.mark.parametrize("dtype", [torch.float64, torch.float32])
+@pytest.mark.parametrize("name", LOSSES)
+def test_losses_are_finite_without_relevant_documents(name, dtype):
+    logits, _ = toy(dtype=dtype)
+    logits.requires_grad_()
+    loss = LOSSES[name](logits, torch.zeros(3, 4, dtype=torch.float64))  # labels in another dtype
+    loss.backward()
+    assert loss.dtype == dtype and torch.isfinite(loss) and torch.isfinite(logits.grad).all()
