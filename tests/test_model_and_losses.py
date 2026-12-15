@@ -141,7 +141,7 @@ def test_invalid_configuration(kwargs):
 
 def test_wrong_feature_count():
     model = RankingGAM(3, 2, context_hidden_dims=(4,))
-    with pytest.raises(ValueError, match="expected 3.*got 4"):
+    with pytest.raises(ValueError, match=r"expected 3.*got shape \(2, 5, 4\)"):
         model(torch.zeros(2, 5, 4), torch.zeros(2, 2))
     with pytest.raises(ValueError, match="expected 2.*got 3"):
         model(torch.zeros(2, 5, 3), torch.zeros(2, 3))
@@ -292,3 +292,53 @@ def test_metrics_keep_score_dtype(metric, expected, dtype):
     scores, labels = torch.tensor([[3.0, 2.0]], dtype=dtype), torch.tensor([[0, 1]])  # int64 labels
     value = metric(scores, labels)
     assert value.dtype == dtype and value.item() == pytest.approx(0.63092975 if metric is ndcg else expected)
+
+
+def test_context_without_context_features_is_rejected():
+    with pytest.raises(ValueError, match="context.*no context features"):
+        RankingGAM(3, seed=0)(torch.zeros(2, 5, 3), torch.zeros(2, 2))
+
+
+def test_two_dimensional_x_reports_its_shape():
+    with pytest.raises(ValueError, match=r"got shape \(5, 3\)"):
+        RankingGAM(3, seed=0)(torch.zeros(5, 3))
+
+
+def _pairs_model(pairs, seed=0):
+    return RankingGAM(4, pairs=pairs, seed=seed, dropout=0.0)
+
+
+def _consistent(model, pairs):
+    assert model.pairs == pairs
+    assert model.pair_i.tolist() == [i for i, _ in pairs] and model.pair_j.tolist() == [j for _, j in pairs]
+
+
+def test_state_without_pairs_keeps_its_keys():
+    assert not {"pair_i", "pair_j"} & set(RankingGAM(4).state_dict())
+
+
+def test_load_rejects_different_pairs():
+    x = torch.randn(2, 5, 4)
+    saved = _pairs_model(((0, 1),), seed=1)
+    for target, pairs in ((_pairs_model(((2, 3),)), ((2, 3),)),   # same count, other pairs
+                          (RankingGAM(4, seed=0), ()),            # target without pairs
+                          (_pairs_model(((0, 1), (2, 3))), ((0, 1), (2, 3)))):  # other count
+        before = {k: v.clone() for k, v in target.state_dict().items()}
+        with pytest.raises((ValueError, RuntimeError)):
+            target.load_state_dict(saved.state_dict())
+        _consistent(target, pairs)
+        assert all(torch.equal(v, before[k]) for k, v in target.state_dict().items())
+    with pytest.raises((ValueError, RuntimeError)):  # saved without pairs, target with pairs
+        _pairs_model(((0, 1),)).load_state_dict(RankingGAM(4, seed=0).state_dict())
+    target = _pairs_model(((0, 1),))
+    target.load_state_dict(saved.state_dict())  # round trip
+    _consistent(target, ((0, 1),))
+    assert torch.equal(target.eval()(x), saved.eval()(x))
+
+
+def test_load_with_non_strict_still_checks_pairs():
+    saved = _pairs_model(((0, 1),), seed=1)
+    target = _pairs_model(((2, 3),))
+    with pytest.raises(ValueError, match="pairs"):
+        target.load_state_dict(saved.state_dict(), strict=False)
+    _consistent(target, ((2, 3),))

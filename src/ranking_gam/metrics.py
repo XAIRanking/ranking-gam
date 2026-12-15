@@ -26,11 +26,17 @@ def _sorted_labels(scores: Tensor, labels: Tensor, mask: Tensor | None, seed: in
     return labels.gather(1, perm).gather(1, order)
 
 
+def _check_k(k: int | None) -> None:
+    if k is not None and k < 1:
+        raise ValueError(f"k must be None or at least 1, got {k}")
+
+
 def _rank_discount(labels: Tensor) -> Tensor:
     return 1 / torch.log2(torch.arange(2, labels.shape[1] + 2, device=labels.device).to(labels))
 
 
 def ndcg(scores: Tensor, labels: Tensor, mask: Tensor | None = None, k: int | None = None, seed: int = 0) -> Tensor:
+    _check_k(k)
     full = _sorted_labels(scores, labels, mask, seed)
     ranked, ideal = full[:, :k], torch.sort(full, dim=-1, descending=True).values[:, :k]
     discount = _rank_discount(ranked)
@@ -40,12 +46,14 @@ def ndcg(scores: Tensor, labels: Tensor, mask: Tensor | None = None, k: int | No
 
 
 def mrr(scores: Tensor, labels: Tensor, mask: Tensor | None = None, k: int | None = None, seed: int = 0) -> Tensor:
+    _check_k(k)
     relevant = (_sorted_labels(scores, labels, mask, seed) >= 1.0)[:, :k]
     ranks = torch.arange(1, relevant.shape[1] + 1, device=relevant.device)
     return (relevant.to(scores.dtype) / ranks).max(-1).values  # the first relevant document has the largest 1 / rank
 
 
 def average_precision(scores: Tensor, labels: Tensor, mask: Tensor | None = None, k: int | None = None, seed: int = 0) -> Tensor:
+    _check_k(k)
     relevant = (_sorted_labels(scores, labels, mask, seed) >= 1.0)[:, :k].to(scores.dtype)
     ranks = torch.arange(1, relevant.shape[1] + 1, device=relevant.device)
     total = relevant.sum(-1)  # relevant documents in the top k, as in v0.3.1

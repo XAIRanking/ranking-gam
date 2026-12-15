@@ -9,8 +9,9 @@ import torch
 
 from ranking_gam.data import RankingDataset, collate, from_libsvm, from_pandas
 from ranking_gam.losses import LOSSES
-from ranking_gam.metrics import ndcg
+from ranking_gam.metrics import average_precision, mrr, ndcg
 from ranking_gam.models.gam import RankingGAM
+import ranking_gam.train as train_module
 from ranking_gam.train import evaluate, fit, make_optimizer, predict
 
 
@@ -397,7 +398,7 @@ def test_evaluate_does_not_pad_features(data, monkeypatch):
     assert evaluate(valid, np.arange(valid.num_rows, dtype=np.float32), k=5).shape == (len(valid),)
 
 
-@pytest.mark.parametrize("name", ["batch_size", "list_size", "max_steps", "eval_every", "patience"])
+@pytest.mark.parametrize("name", ["batch_size", "list_size", "max_steps", "eval_every", "patience", "eval_k"])
 @pytest.mark.parametrize("bad", [0, -1])
 def test_fit_rejects_invalid_integers(data, name, bad):
     train, valid = data
@@ -438,3 +439,60 @@ def test_fit_subsamples_long_lists(data):
     fit(model, train, valid, list_size=10, max_steps=5, eval_every=5)
     assert len(seen) == 5 and all(L == 10 for L, _ in seen)
     assert any((n == 10).any() for _, n in seen)  # lists of more than 10 documents were cut to 10
+
+
+def test_empty_dataset_is_rejected():
+    with pytest.raises(ValueError, match="X.*0 rows"):
+        RankingDataset(np.zeros((0, 3)), np.zeros(0), np.zeros(0))
+
+
+@pytest.mark.parametrize("make", [np.asarray, pd.Index, list])
+def test_from_pandas_context_as_index_or_array(make):
+    df = pd.DataFrame({"a": [1.0, 2.0], "c": [3.0, 4.0], "y": [1, 0], "q": [1, 1]})
+    assert from_pandas(df, "y", "q", ["a"], make(["c"])).num_context_features == 1
+
+
+@pytest.mark.parametrize("bad", [0, -1])
+@pytest.mark.parametrize("metric", [ndcg, mrr, average_precision])
+def test_metric_rejects_invalid_k(metric, bad):
+    with pytest.raises(ValueError, match=f"k.*{bad}"):
+        metric(torch.zeros(1, 3), torch.ones(1, 3), k=bad)
+
+
+def test_evaluate_accepts_reversed_and_series_scores(data):
+    valid = data[1]
+    scores = np.random.default_rng(0).random(valid.num_rows).astype(np.float32)
+    expected = evaluate(valid, scores, k=5)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert np.array_equal(evaluate(valid, scores[::-1][::-1], k=5), expected)
+        assert np.array_equal(evaluate(valid, pd.Series(scores), k=5), expected)
+        reversed_scores = scores[::-1].copy()
+        assert np.array_equal(evaluate(valid, reversed_scores[::-1], k=5), expected)  # negative stride
+        assert np.array_equal(evaluate(valid, pd.Series(reversed_scores)[::-1], k=5), expected)
+
+
+@pytest.mark.parametrize("target", ["evaluate", "predict"])
+def test_fit_interrupted_restores_best_weights_and_eval_mode(data, monkeypatch, target):
+    train, valid = data
+    real, calls = getattr(train_module, target), []
+
+    def interrupting(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 3:  # after at least one improvement
+            raise KeyboardInterrupt
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(train_module, target, interrupting)
+    model = gam(batch_norm_momentum=0.9)
+    with pytest.raises(KeyboardInterrupt):
+        fit(model, train, valid, max_steps=300, eval_every=20, patience=100)
+    monkeypatch.undo()
+    assert not model.training
+    # the first two evaluations ran; the restored model is the better of the two
+    reference = gam(batch_norm_momentum=0.9)
+    history = fit(reference, train, valid, max_steps=40, eval_every=20, patience=100)
+    best = max(history, key=lambda h: h["valid_ndcg"])["step"]
+    expected = gam(batch_norm_momentum=0.9)
+    fit(expected, train, valid, max_steps=best, eval_every=20, patience=100)
+    assert all(torch.equal(a, b) for a, b in zip(model.state_dict().values(), expected.state_dict().values()))

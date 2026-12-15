@@ -79,7 +79,7 @@ def evaluate(dataset: RankingDataset, scores, metric=ndcg, k: int | None = None,
     mask[query, column] = True
     labels = torch.full(shape, -1.0)
     labels[query, column] = torch.from_numpy(dataset.y[dataset.order])
-    padded = torch.zeros(shape, dtype=torch.from_numpy(scores).dtype)
+    padded = torch.zeros(shape, dtype=torch.float32 if scores.dtype == np.float32 else torch.float64)
     padded[query, column] = torch.from_numpy(scores[dataset.order])
     return metric(padded, labels, mask, k=k, seed=seed).numpy()
 
@@ -93,10 +93,12 @@ def fit(model, train: RankingDataset, valid: RankingDataset, loss: str = "approx
     the model in evaluation mode. Returns one dict per evaluation: step, loss (mean since the previous one),
     valid_ndcg. Queries are drawn from `train` in shuffled passes; lists longer than `list_size` are subsampled
     at every step. Batches wrap across passes, so one batch can contain the same query twice. The model is moved
-    to the chosen device and stays there. The global random state of torch and NumPy is left untouched.
+    to the chosen device and stays there. The global random state of torch and NumPy is left untouched. If fit is
+    interrupted or raises, the best weights seen so far are restored, the model is left in evaluation mode and the
+    exception propagates.
     """
     _require_positive(batch_size=batch_size, list_size=list_size, max_steps=max_steps, eval_every=eval_every,
-                      patience=patience)
+                      patience=patience, eval_k=eval_k)
     if loss not in LOSSES:
         raise ValueError(f"unknown loss {loss!r}; valid names: {', '.join(LOSSES)}")
     _check_dataset(model, train, "train")
@@ -109,32 +111,35 @@ def fit(model, train: RankingDataset, valid: RankingDataset, loss: str = "approx
     history, best, best_state, stale = [], -np.inf, None, 0
     pool, running = np.empty(0, dtype=np.int64), torch.zeros((), device=device)
     cuda = [device] if device.type == "cuda" else []
-    with torch.random.fork_rng(devices=cuda):  # dropout uses its own seeded stream
-        torch.manual_seed(seed)
-        model.train()
-        for step in range(1, max_steps + 1):
-            while len(pool) < batch_size:  # batches wrap across passes, so every batch is full
-                pool = np.concatenate([pool, rng.permutation(len(train))])
-            ids, pool = pool[:batch_size], pool[batch_size:]
-            batch = _to(collate([train[i] for i in ids], list_size, rng), device, dtype)
-            value = loss_fn(model(batch["x"], batch["context"], batch["mask"]), batch["labels"], batch["mask"])
-            optimizer.zero_grad()
-            value.backward()
-            optimizer.step()
-            running += value.detach()
-            if step % eval_every and step != max_steps:
-                continue
-            score = evaluate(valid, predict(model, valid, batch_size, device), k=eval_k).mean().item()
-            history.append({"step": step, "loss": running.item() / (step - (history[-1]["step"] if history else 0)),
-                            "valid_ndcg": score})
-            running.zero_()
-            if score > best:
-                best, stale = score, 0
-                best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
-            else:
-                stale += 1
-                if stale >= patience:
-                    break
-    model.load_state_dict(best_state)
-    model.eval()
+    try:
+        with torch.random.fork_rng(devices=cuda):  # dropout uses its own seeded stream
+            torch.manual_seed(seed)
+            model.train()
+            for step in range(1, max_steps + 1):
+                while len(pool) < batch_size:  # batches wrap across passes, so every batch is full
+                    pool = np.concatenate([pool, rng.permutation(len(train))])
+                ids, pool = pool[:batch_size], pool[batch_size:]
+                batch = _to(collate([train[i] for i in ids], list_size, rng), device, dtype)
+                value = loss_fn(model(batch["x"], batch["context"], batch["mask"]), batch["labels"], batch["mask"])
+                optimizer.zero_grad()
+                value.backward()
+                optimizer.step()
+                running += value.detach()
+                if step % eval_every and step != max_steps:
+                    continue
+                score = evaluate(valid, predict(model, valid, batch_size, device), k=eval_k).mean().item()
+                history.append({"step": step, "loss": running.item() / (step - (history[-1]["step"] if history else 0)),
+                                "valid_ndcg": score})
+                running.zero_()
+                if score > best:
+                    best, stale = score, 0
+                    best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
+                else:
+                    stale += 1
+                    if stale >= patience:
+                        break
+    finally:  # also on an interruption or an error: best weights so far, evaluation mode
+        if best_state is not None:
+            model.load_state_dict(best_state)
+        model.eval()
     return history

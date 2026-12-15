@@ -48,8 +48,17 @@ class RankingGAM(nn.Module):
             self.context_tower = GroupedTower(
                 num_context_features, 1, context_hidden_dims, num_features, **kw) if num_context_features else None
             self.pair_tower = GroupedTower(len(pairs), 2, pair_hidden_dims, 1, **kw) if pairs else None
-        self.register_buffer("pair_i", torch.tensor([i for i, _ in pairs], dtype=torch.long), persistent=False)
-        self.register_buffer("pair_j", torch.tensor([j for _, j in pairs], dtype=torch.long), persistent=False)
+        # saved only with pairs, so that states without pairs keep their keys; _load_from_state_dict checks them
+        self.register_buffer("pair_i", torch.tensor([i for i, _ in pairs], dtype=torch.long), persistent=bool(pairs))
+        self.register_buffer("pair_j", torch.tensor([j for _, j in pairs], dtype=torch.long), persistent=bool(pairs))
+
+    def _load_from_state_dict(self, state_dict, prefix, *args, **kwargs):
+        for name in ("pair_i", "pair_j"):
+            saved = state_dict.get(prefix + name)
+            if saved is not None and not torch.equal(saved.to(getattr(self, name)), getattr(self, name)):
+                raise ValueError(f"state_dict was saved with other pairs: {name} is {saved.tolist()}, "
+                                 f"this model has pairs {self.pairs}")
+        super()._load_from_state_dict(state_dict, prefix, *args, **kwargs)
 
     def context_weights(self, context: Tensor) -> Tensor:
         """[N, K] -> [N, D]: softmax over features per context tower, summed over contexts (adds up to K)."""
@@ -60,9 +69,11 @@ class RankingGAM(nn.Module):
 
     def forward_components(self, x, context=None, mask=None) -> Components:
         if x.ndim != 3 or x.shape[-1] != self.num_features:
-            raise ValueError(f"x: expected {self.num_features} features as [B, L, D], got {x.shape[-1]}")
+            raise ValueError(f"x: expected {self.num_features} features as [B, L, D], got shape {tuple(x.shape)}")
         B, L, D = x.shape
         K = self.num_context_features
+        if context is not None and not K:
+            raise ValueError("context given, but the model has no context features")
         if K:
             if context is None:
                 raise ValueError("context is required")

@@ -120,6 +120,7 @@ def main() -> None:
         return
 
     device = torch.device(args.device)
+    memory = {name: peak_in_subprocess(name.lower(), args) for name in ("Looped", "Vectorized")}  # before any model
     vectorized = build(args.features, device)
     looped = LoopedTowers(vectorized, args.features).to(device)
     n = args.lists * args.list_size
@@ -137,7 +138,6 @@ def main() -> None:
     for name, model in (("Looped", looped), ("Vectorized", vectorized)):
         timings[name] = (median_ms(lambda: forward_step(model, x, device), args.repeats),
                          median_ms(lambda: backward_step(model, x, device), args.repeats))
-    memory = {name: peak_in_subprocess(name.lower(), args) for name in ("Looped", "Vectorized")}
 
     what = ("CUDA max_memory_allocated" if device.type == "cuda"
             else "ru_maxrss, a process-wide high-water mark")
@@ -159,7 +159,7 @@ def main() -> None:
     print()
     print(f"Looped / vectorized: forward {lf / vf:.2f}x, backward {lb / vb:.2f}x, "
           f"peak {memory['Looped']['peak_mb'] / memory['Vectorized']['peak_mb']:.2f}x, "
-          f"peak minus baseline {memory['Looped']['delta_mb'] / memory['Vectorized']['delta_mb']:.2f}x")
+          f"peak minus baseline {memory['Looped']['delta_mb'] / max(memory['Vectorized']['delta_mb'], 1e-9):.2f}x")
 
 
 if __name__ == "__main__":

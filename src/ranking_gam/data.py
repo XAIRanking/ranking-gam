@@ -42,6 +42,8 @@ class RankingDataset(torch.utils.data.Dataset):
         if context is not None:
             context = np.asarray(context)
             _require_ndim(context, "context", 2)
+        if len(X) == 0:
+            raise ValueError("X must have at least one row, got 0 rows")
         if len(X) != len(y) or len(X) != len(qid) or (context is not None and len(context) != len(X)):
             raise ValueError("X, y, qid and context must have the same number of rows")
 
@@ -104,7 +106,7 @@ def from_libsvm(path, n_features: int | None = None, zero_based: bool = False) -
 def from_pandas(df, label: str, qid: str, features: Sequence[str], context: Sequence[str] = ()) -> RankingDataset:
     """Build a dataset from DataFrame columns."""
     X = _columns_float32(df, features)
-    ctx = _columns_float32(df, context) if context else None
+    ctx = _columns_float32(df, context) if len(context) else None
     return RankingDataset(X, df[label].to_numpy(), df[qid].to_numpy(), ctx)
 
 

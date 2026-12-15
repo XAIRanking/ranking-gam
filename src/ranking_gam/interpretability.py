@@ -115,6 +115,9 @@ def effective_range(model, dataset: RankingDataset) -> np.ndarray:
 def permutation_importance(model, dataset: RankingDataset, k: int = 5, seed: int = 0) -> np.ndarray:
     """[D]: mean NDCG@k minus mean NDCG@k with the feature shuffled within each query. Larger means more important.
 
+    Cost: one full `predict` per feature, about 15 s per pass at the size of the WEB30K validation split on the
+    development CPU, so about half an hour for 136 features.
+
     The dataset is not changed (one shuffled copy of its features is made) and the global random state is untouched.
     """
     _check_dataset(model, dataset, "dataset")
