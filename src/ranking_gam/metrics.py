@@ -26,9 +26,9 @@ def _sorted_labels(scores: Tensor, labels: Tensor, mask: Tensor | None, seed: in
     return labels.gather(1, perm).gather(1, order)
 
 
-def _check_k(k: int | None) -> None:
+def _check_k(k: int | None, name: str = "k") -> None:
     if k is not None and k < 1:
-        raise ValueError(f"k must be None or at least 1, got {k}")
+        raise ValueError(f"{name} must be None or at least 1, got {k}")
 
 
 def _rank_discount(labels: Tensor) -> Tensor:

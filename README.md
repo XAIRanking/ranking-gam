@@ -69,7 +69,7 @@ seed=None)`. Context features need `context_hidden_dims`. The default activation
 eval_every=500, patience=10, eval_k=5, seed=0, device=None)`:
 
 - Optimizer: AdaGrad with the Keras defaults (initial accumulator 0.1, epsilon 1e-7).
-- Every `eval_every` steps it computes the mean validation NDCG@`eval_k`.
+- Every `eval_every` steps it computes the mean validation NDCG@`eval_k` (`None` means the full list).
 - It stops after `patience` evaluations without a strictly higher value, then restores the best weights.
 - If it is interrupted or raises, it also restores the best weights so far (when there are any), sets evaluation
   mode and re-raises.
@@ -109,14 +109,17 @@ plt.savefig("feature0.png")
 ```python
 import torch
 
-config = dict(num_features=train.num_features, pairs=((0, 1),), seed=0)
-model = RankingGAM(**config)
+config = dict(num_features=train.num_features, seed=0)  # the arguments the fitted model was built with
 torch.save({"config": config, "state": model.state_dict()}, "model.pt")
 
 saved = torch.load("model.pt")
-model = RankingGAM(**saved["config"])
-model.load_state_dict(saved["state"])
+reloaded = RankingGAM(**saved["config"])
+reloaded.load_state_dict(saved["state"])
+assert np.array_equal(predict(reloaded, test), scores)  # same scores as the fitted model
 ```
+
+  If `config` holds a function, for example `activation=torch.tanh`, pass `weights_only=False` to `torch.load`.
+  Do this only for files you trust.
 
   Loading raises an error when the saved pairs differ from the model's pairs. Other arguments, for example
   `activation`, are not checked.
@@ -145,7 +148,7 @@ model.load_state_dict(saved["state"])
 
 ## Verification
 
-Test suite, in the `ranking_gam_pt` conda environment: `pytest -q -W error` gives `280 passed, 2 skipped`.
+Test suite, in the `ranking_gam_pt` conda environment: `pytest -q -W error` gives `281 passed, 2 skipped`.
 The 2 skipped tests are CUDA tests, skipped because this machine has no GPU.
 
 Equivalence with v0.3.1. The reference values come from `tests/legacy_tf_runner.py`, which runs the original
@@ -193,7 +196,8 @@ NDCG@5 is computed on 64 held-out lists of 20 documents.
 | TensorFlow v0.3.1 | 0.8629 | 0.0518 |
 
 This comparison has no pass threshold. Long default training runs are chaotic: two arithmetically equivalent
-PyTorch versions of the same model differed by more than 1e-3, often within 10 to 70 steps (9 to 68 measured over 10 seeds). Per-seed values differ by
+PyTorch versions of the same model differed by more than 1e-3, often within 10 to 70 steps (9 to 68 measured over
+10 seeds). Per-seed values differ by
 up to about 0.02 between the two implementations, so only the means and spreads are reported.
 
 The 10-seed comparison runs a plain training loop in the tests, not the public `fit`.

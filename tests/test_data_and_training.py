@@ -496,3 +496,12 @@ def test_fit_interrupted_restores_best_weights_and_eval_mode(data, monkeypatch, 
     expected = gam(batch_norm_momentum=0.9)
     fit(expected, train, valid, max_steps=best, eval_every=20, patience=100)
     assert all(torch.equal(a, b) for a, b in zip(model.state_dict().values(), expected.state_dict().values()))
+
+
+def test_fit_accepts_eval_k_none(data):
+    train, valid = data
+    model = gam()
+    history = fit(model, train, valid, max_steps=40, eval_every=20, eval_k=None, patience=100)
+    best = max(h["valid_ndcg"] for h in history)
+    assert abs(evaluate(valid, predict(model, valid), k=None).mean() - best) < 1e-6
+    assert best != max(h["valid_ndcg"] for h in fit(gam(), train, valid, max_steps=40, eval_every=20, patience=100))

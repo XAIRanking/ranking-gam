@@ -4,7 +4,7 @@ import torch
 
 from .data import RankingDataset, collate
 from .losses import LOSSES
-from .metrics import ndcg
+from .metrics import _check_k, ndcg
 
 
 def make_optimizer(model, lr: float) -> torch.optim.Adagrad:
@@ -86,8 +86,8 @@ def evaluate(dataset: RankingDataset, scores, metric=ndcg, k: int | None = None,
 
 def fit(model, train: RankingDataset, valid: RankingDataset, loss: str = "approx_ndcg", lr: float = 0.05,
         batch_size: int = 32, list_size: int = 100, max_steps: int = 15000, eval_every: int = 500,
-        patience: int = 10, eval_k: int = 5, seed: int = 0, device=None) -> list[dict]:
-    """Train with AdaGrad; every `eval_every` steps (and at the last) compute mean validation NDCG@eval_k.
+        patience: int = 10, eval_k: int | None = 5, seed: int = 0, device=None) -> list[dict]:
+    """Train with AdaGrad; every `eval_every` steps (and at the last) compute mean validation NDCG@eval_k (None: full list).
 
     Stops after `patience` evaluations without a strictly higher NDCG, then restores the best weights and leaves
     the model in evaluation mode. Returns one dict per evaluation: step, loss (mean since the previous one),
@@ -98,7 +98,8 @@ def fit(model, train: RankingDataset, valid: RankingDataset, loss: str = "approx
     exception propagates.
     """
     _require_positive(batch_size=batch_size, list_size=list_size, max_steps=max_steps, eval_every=eval_every,
-                      patience=patience, eval_k=eval_k)
+                      patience=patience)
+    _check_k(eval_k, "eval_k")
     if loss not in LOSSES:
         raise ValueError(f"unknown loss {loss!r}; valid names: {', '.join(LOSSES)}")
     _check_dataset(model, train, "train")
