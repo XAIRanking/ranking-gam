@@ -1,21 +1,20 @@
 """Tests of the interpretability utilities."""
 import matplotlib
+import matplotlib.pyplot as plt
+import numpy as np
+import pytest
+import torch
+from matplotlib.collections import QuadMesh
 
-matplotlib.use("Agg")  # set before pyplot is imported anywhere in the tests
-
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-import pytest  # noqa: E402
-import torch  # noqa: E402
-from matplotlib.collections import QuadMesh  # noqa: E402
-
-import ranking_gam.interpretability as interp  # noqa: E402
+import ranking_gam.interpretability as interp
 from ranking_gam.data import RankingDataset
 from ranking_gam.interpretability import (effective_range, get_context_weights, get_feature_contributions, make_grid,
                                           pair_shape_function, permutation_importance, shape_function)
 from ranking_gam.models.gam import RankingGAM
 from ranking_gam.train import fit
 from ranking_gam.visualization import plot_context_weights, plot_pair_heatmap, plot_shape_function
+
+matplotlib.use("Agg")  # before any figure is created; the plot tests must not open windows
 
 
 def model_with(**kw):
@@ -205,6 +204,8 @@ def test_plot_context_weights_labels():
     assert [t.get_text() for t in ax.get_yticklabels()] == ["ctx a", "ctx b", "ctx c"]
     with pytest.raises(ValueError):
         plot_context_weights(np.zeros((3, 2)), feature_names=["only one"])
+    with pytest.raises(ValueError):
+        plot_context_weights(np.zeros((3, 2)), context_labels=["too", "many", "labels", "here"])
 
 
 def test_plots_use_given_axes():
