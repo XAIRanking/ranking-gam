@@ -32,7 +32,8 @@ Two details the spec leaves implicit:
 Checked in the legacy environment; also listed in the spec under "Deliberate differences from v0.3.1".
 
 - **ListMLE with extreme logits.** The original computes `log(cumsum(exp(logits - max)))` in float32. When the logits of a list
-  spread over about 100 (measured: 87 is finite, 90 is not), `exp` underflows to 0 and the loss can be `-inf`. The port uses
+  spread over 88 or more (measured: a spread of 87 is finite, 88 gives `-inf`), `exp` underflows to 0 and the loss is `-inf`,
+  but only when the lowest logits are ranked last. The port uses
   `logcumsumexp` and stays finite.
 - **One item feature with context.** The original fails (`Concatenate` needs at least two inputs, `gam.py:211`); the port runs.
 - **`activation=None`.** In the original it is the default and means identity. The port defaults to ReLU.

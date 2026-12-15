@@ -39,11 +39,25 @@ print(f"test NDCG@5: {evaluate(test, scores, k=5).mean():.4f}")
 ## Input rules
 
 - Every line of a LibSVM file needs a qid. Feature indices are 1-based unless `zero_based=True` is passed.
+- On each line, feature indices must be sorted and unique, and qids must be integers. scikit-learn rejects the rest.
 - Each qid is one list. Rows of a list keep their input order, and queries may be interleaved in the file.
 - Every feature must be a finite number. NaN and infinity raise an error, so impute missing values first.
 - Labels must be finite and >= 0. A label of -1 (unjudged) raises an error. Remove those rows or relabel them first.
-- Predictions are float32, one per input row.
+- A dataset needs at least one row. Predictions are float32, one per input row.
 - `from_pandas(df, label, qid, features, context=())` builds a dataset from DataFrame columns.
+
+## Feature scaling
+
+The package does not preprocess features. The input batch norm fixes the scale, not heavy tails. A heavy-tailed
+feature can cripple the model without any error. Tree rankers do not change under monotone transforms, so a
+comparison on raw MSLR-like features can understate the GAM.
+
+Synthetic check, one seed: 1,500 training queries, 6 features, one relevant log-normal feature, default `fit`.
+Best validation NDCG@5 with raw sigma 3 was 0.755, and 0.964 after `log1p`. With sigma 1.5 it was 0.952 raw and
+0.964 after `log1p`. This was not tested on real MSLR data.
+
+Apply `sign(x) * log1p(|x|)` to every feature of every split (train, validation and test) before building the
+datasets. Report the choice with the results.
 
 ## Model and training
 
@@ -57,6 +71,10 @@ eval_every=500, patience=10, eval_k=5, seed=0, device=None)`:
 - Optimizer: AdaGrad with the Keras defaults (initial accumulator 0.1, epsilon 1e-7).
 - Every `eval_every` steps it computes the mean validation NDCG@`eval_k`.
 - It stops after `patience` evaluations without a strictly higher value, then restores the best weights.
+- If it is interrupted or raises, it also restores the best weights so far (when there are any), sets evaluation
+  mode and re-raises.
+- Calling `fit` again on a fitted model restarts AdaGrad and ignores the earlier best score, so it can return a
+  slightly worse model.
 - It returns one dict per evaluation: `step`, `loss` (mean since the previous evaluation) and `valid_ndcg`.
 - Losses: `approx_ndcg`, `softmax`, `pairwise_logistic`, `list_mle` and `mean_squared`.
 - Lists longer than `list_size` get a random sample of `list_size` rows at every step.
@@ -66,12 +84,42 @@ eval_every=500, patience=10, eval_k=5, seed=0, device=None)`:
 Other points:
 
 - `list_mle` is random when labels are tied: each call draws a new order of the tied documents. `fit` seeds this
-  draw, so runs with the same `seed` are reproducible on CPU.
+  draw, so runs with the same `seed` are reproducible on CPU. Reproducible weights also need `RankingGAM(seed=...)`.
 - With the default `batch_norm_momentum=0.999`, the batch-norm moving averages need a few thousand steps to settle.
   For short experiments, lower `batch_norm_momentum`.
 - Interactions (`pairs`) are an extension. Report a model with pairs as a separate variant, not as the paper's model.
 - `interpretability.py` has `get_feature_contributions`, `get_context_weights`, `shape_function`,
-  `pair_shape_function`, `effective_range` and `permutation_importance`. `visualization.py` plots their outputs.
+  `pair_shape_function`, `effective_range`, `permutation_importance` and `make_grid` (a grid of feature values).
+  `visualization.py` plots their outputs. `permutation_importance` runs one full `predict` per feature.
+- Interpretability functions are imported from their modules, not from the package root:
+
+```python
+import matplotlib.pyplot as plt
+
+from ranking_gam.interpretability import make_grid, shape_function
+from ranking_gam.visualization import plot_shape_function
+
+grid = make_grid(train.X[:, 0])  # train is the dataset from the example above
+plot_shape_function(grid, shape_function(model, 0, grid))
+plt.savefig("feature0.png")
+```
+
+- To save and reload a model, keep the constructor arguments next to the `state_dict`:
+
+```python
+import torch
+
+config = dict(num_features=train.num_features, pairs=((0, 1),), seed=0)
+model = RankingGAM(**config)
+torch.save({"config": config, "state": model.state_dict()}, "model.pt")
+
+saved = torch.load("model.pt")
+model = RankingGAM(**saved["config"])
+model.load_state_dict(saved["state"])
+```
+
+  Loading raises an error when the saved pairs differ from the model's pairs. Other arguments, for example
+  `activation`, are not checked.
 
 ## Evaluation and fair comparison
 
@@ -82,8 +130,8 @@ Other points:
   for queries of the same length, which biases rankers that produce tied scores.
 - To compare rankers, export each ranker's scores for the same file, then evaluate all of them with `evaluate`
   on the whole dataset.
-- Queries without a relevant document score 0 here. LightGBM counts them as 1, so its NDCG will not match
-  this package on such queries.
+- Queries without a relevant document score 0 here. LightGBM counts them as 1 (confirmed with LightGBM
+  4.3.0.99: NDCG@5 is 1.0 for them), so its NDCG will not match this package on such queries.
 
 ## Deliberate differences from v0.3.1
 
@@ -97,7 +145,7 @@ Other points:
 
 ## Verification
 
-Test suite, in the `ranking_gam_pt` conda environment: `pytest -q -W error` gives `260 passed, 2 skipped`.
+Test suite, in the `ranking_gam_pt` conda environment: `pytest -q -W error` gives `280 passed, 2 skipped`.
 The 2 skipped tests are CUDA tests, skipped because this machine has no GPU.
 
 Equivalence with v0.3.1. The reference values come from `tests/legacy_tf_runner.py`, which runs the original
@@ -145,7 +193,7 @@ NDCG@5 is computed on 64 held-out lists of 20 documents.
 | TensorFlow v0.3.1 | 0.8629 | 0.0518 |
 
 This comparison has no pass threshold. Long default training runs are chaotic: two arithmetically equivalent
-PyTorch versions of the same model differed by more than 1e-3 after about 10 to 25 steps. Per-seed values differ by
+PyTorch versions of the same model differed by more than 1e-3, often within 10 to 70 steps (9 to 68 measured over 10 seeds). Per-seed values differ by
 up to about 0.02 between the two implementations, so only the means and spreads are reported.
 
 The 10-seed comparison runs a plain training loop in the tests, not the public `fit`.
