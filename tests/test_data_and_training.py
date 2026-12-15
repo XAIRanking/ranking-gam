@@ -339,3 +339,59 @@ def test_constant_column_and_single_document_queries():
     history = fit(model, ds, ds, max_steps=30, eval_every=10)
     assert all(np.isfinite(h["loss"]) for h in history)
     assert all(torch.isfinite(p).all() for p in model.parameters())
+
+
+# ---- review round 1
+def test_evaluate_does_not_pad_features(data, monkeypatch):
+    # collate builds the padded feature tensor; evaluate must not need it
+    import ranking_gam.train as train_module
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("evaluate must not call collate")
+
+    monkeypatch.setattr(train_module, "collate", forbidden)
+    _, valid = data
+    assert evaluate(valid, np.arange(valid.num_rows, dtype=np.float32), k=5).shape == (len(valid),)
+
+
+@pytest.mark.parametrize("name", ["batch_size", "list_size", "max_steps", "eval_every", "patience"])
+@pytest.mark.parametrize("bad", [0, -1])
+def test_fit_rejects_invalid_integers(data, name, bad):
+    train, valid = data
+    model = gam()
+    before = {k: v.clone() for k, v in model.state_dict().items()}
+    with pytest.raises(ValueError, match=f"{name}.*{bad}"):
+        fit(model, train, valid, **{name: bad})
+    assert all(torch.equal(v, model.state_dict()[k]) for k, v in before.items())
+
+
+@pytest.mark.parametrize("bad", [0, -1])
+def test_predict_rejects_invalid_batch_size(data, bad):
+    with pytest.raises(ValueError, match=f"batch_size.*{bad}"):
+        predict(gam(), data[1], batch_size=bad)
+
+
+def test_fit_restores_batch_norm_buffers(data):
+    # the best evaluation is not the last one, so the final model must equal a run stopped at the best step
+    train, valid = data
+    kw = dict(eval_every=10, lr=1.0, seed=3)
+    model = gam(batch_norm_momentum=0.9)
+    history = fit(model, train, valid, max_steps=60, **kw)
+    best = max(history, key=lambda h: h["valid_ndcg"])["step"]
+    assert best < 60
+    reference = gam(batch_norm_momentum=0.9)
+    fit(reference, train, valid, max_steps=best, **kw)
+    for (name, a), b in zip(model.state_dict().items(), reference.state_dict().values()):
+        assert torch.equal(a, b), name
+    assert model.item_tower.norms[0].mean.abs().sum() > 0
+
+
+def test_fit_subsamples_long_lists(data):
+    train, valid = data
+    assert np.diff(train.bounds).max() > 10
+    seen = []
+    model = gam()
+    model.register_forward_pre_hook(lambda m, args: seen.append((args[0].shape[1], args[2].sum(1))) if m.training else None)
+    fit(model, train, valid, list_size=10, max_steps=5, eval_every=5)
+    assert len(seen) == 5 and all(L == 10 for L, _ in seen)
+    assert any((n == 10).any() for _, n in seen)  # lists of more than 10 documents were cut to 10

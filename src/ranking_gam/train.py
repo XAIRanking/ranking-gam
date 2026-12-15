@@ -12,6 +12,12 @@ def make_optimizer(model, lr: float) -> torch.optim.Adagrad:
     return torch.optim.Adagrad(model.parameters(), lr=lr, initial_accumulator_value=0.1, eps=1e-7)
 
 
+def _require_positive(**values: int) -> None:
+    for name, value in values.items():
+        if value < 1:
+            raise ValueError(f"{name} must be at least 1, got {value}")
+
+
 def _device(device) -> torch.device:
     return torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
 
@@ -32,7 +38,11 @@ def _to(batch: dict, device, dtype) -> dict:
 
 @torch.no_grad()
 def predict(model, dataset: RankingDataset, batch_size: int = 32, device=None) -> np.ndarray:
-    """One float32 score per input row, from full lists. Evaluation mode; the previous mode is restored."""
+    """One float32 score per input row, from full lists. Evaluation mode; the previous mode is restored.
+
+    The model is moved to the chosen device and stays there.
+    """
+    _require_positive(batch_size=batch_size)
     _check_dataset(model, dataset, "dataset")
     device, was_training = _device(device), model.training
     model.to(device).eval()
@@ -60,11 +70,18 @@ def evaluate(dataset: RankingDataset, scores, metric=ndcg, k: int | None = None,
         scores = scores.astype(np.float64)
     if scores.shape != (dataset.num_rows,):
         raise ValueError(f"scores: expected shape ({dataset.num_rows},), got {scores.shape}")
-    batch = collate([dataset[i] for i in range(len(dataset))])
-    mask = batch["mask"]
-    padded = torch.zeros(mask.shape, dtype=torch.from_numpy(scores).dtype)
-    padded[mask] = torch.from_numpy(scores[batch["rows"][mask].numpy()])
-    return metric(padded, batch["labels"], mask, k=k, seed=seed).numpy()
+    # pad only labels, scores and mask (never the features), using the dataset's rows grouped by query
+    lengths = np.diff(dataset.bounds)
+    query = np.repeat(np.arange(len(dataset)), lengths)
+    column = np.arange(dataset.num_rows) - dataset.bounds[query]
+    shape = (len(dataset), lengths.max())
+    mask = torch.zeros(shape, dtype=torch.bool)
+    mask[query, column] = True
+    labels = torch.full(shape, -1.0)
+    labels[query, column] = torch.from_numpy(dataset.y[dataset.order])
+    padded = torch.zeros(shape, dtype=torch.from_numpy(scores).dtype)
+    padded[query, column] = torch.from_numpy(scores[dataset.order])
+    return metric(padded, labels, mask, k=k, seed=seed).numpy()
 
 
 def fit(model, train: RankingDataset, valid: RankingDataset, loss: str = "approx_ndcg", lr: float = 0.05,
@@ -75,8 +92,11 @@ def fit(model, train: RankingDataset, valid: RankingDataset, loss: str = "approx
     Stops after `patience` evaluations without a strictly higher NDCG, then restores the best weights and leaves
     the model in evaluation mode. Returns one dict per evaluation: step, loss (mean since the previous one),
     valid_ndcg. Queries are drawn from `train` in shuffled passes; lists longer than `list_size` are subsampled
-    at every step. The global random state of torch and NumPy is left untouched.
+    at every step. Batches wrap across passes, so one batch can contain the same query twice. The model is moved
+    to the chosen device and stays there. The global random state of torch and NumPy is left untouched.
     """
+    _require_positive(batch_size=batch_size, list_size=list_size, max_steps=max_steps, eval_every=eval_every,
+                      patience=patience)
     if loss not in LOSSES:
         raise ValueError(f"unknown loss {loss!r}; valid names: {', '.join(LOSSES)}")
     _check_dataset(model, train, "train")
