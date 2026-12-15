@@ -183,3 +183,13 @@ def test_training_seeds_report():
 def test_optimizer_settings():
     defaults = make_optimizer(build_model(load_case("plain")), 0.05).defaults
     assert defaults["initial_accumulator_value"] == 0.1 and defaults["eps"] == 1e-7 and defaults["lr"] == 0.05
+
+
+@pytest.mark.parametrize("dtype", DTYPES)
+def test_shape_function(dtype):
+    from ranking_gam.interpretability import shape_function
+    case = load_case("plain")
+    model = build_model(case, dtype=dtype)
+    for j in range(model.num_features):
+        assert_close(f"plain/{dtype}/shape_function/{j}", shape_function(model, j, case["grid/x"]),
+                     case["grid/subscores"][:, j], **TOL)
