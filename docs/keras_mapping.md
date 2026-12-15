@@ -10,20 +10,32 @@ No semantic contradiction. One precision finding that comes from the plan, not t
 - **Precision of the fixtures.** A first version measured the five case files with the network in float32. In training mode
   those files carried TensorFlow rounding noise above the agreed tolerances (train logits up to 2.9x, softmax gradients of `large`
   up to 5.8x, mostly bias gradients that are analytically zero). The reviewer's float64 rerun from the same weights agreed with a
-  PyTorch float64 replica within 0.071x of tolerance. The five case files are therefore measured with the original network under
-  `tf.keras.backend.set_floatx('float64')` (training, state, logits, sub-scores, weights, gradients, grid) and stored as float32;
-  the stored weights are the float32-rounded values, and every measurement restores exactly those. The v0.3.1 losses hard-code
-  float32 casts, so logits are cast to float32 just before the loss (the float32 loss is the only remaining noise source; the
+  PyTorch float64 replica within 0.071x of tolerance. The case files (including `alt`, added at gate 2) are therefore
+  measured with the original network under `tf.keras.backend.set_floatx('float64')` (training, state, logits,
+  sub-scores, weights, gradients, grid) and stored as float32; the stored weights are the float32-rounded
+  values, and every measurement restores exactly those. The v0.3.1 losses hard-code float32 casts, so logits are cast to float32 just before the loss (the float32 loss is the only remaining noise source; the
   largest |gradient| of `linears.0.bias` and `linears.1.bias` for softmax in `large` is 7e-14). `legacy_training.npz` and
-  `check_keras_internals` stay float32, as the PyTorch training parity runs in float32. PyTorch tests of the five case files should
+  `check_keras_internals` stay float32, as the PyTorch training parity runs in float32. PyTorch tests of the case files should
   therefore build the model in float64 from the stored weights.
 
 Two details the spec leaves implicit:
 
-- ListMLE shuffles tied labels with a fresh random draw on every call, so two calls with tied labels
-  differ. Fixtures therefore use `labels_untied` for `list_mle` (as the spec says).
+- ListMLE shuffles tied labels with a fresh random draw on every call (`losses_impl.py:745-748`), so two calls with tied
+  labels differ. The port does the same, with the global torch generator (seeded by `fit`). The random streams differ, so the
+  case fixtures use `labels_untied` for `list_mle`, and `legacy_list_mle_ties.npz` holds the distinct values that the original
+  returns on one list with tied labels (see "Equivalence tests" in the spec).
 - The moving averages are updated as `var - (var - batch) * (1 - momentum)`, not `momentum * var + (1 - momentum) * batch`.
   Use the first form in PyTorch to stay within rounding of Keras.
+
+## Differences in extreme or unusual configurations
+
+Checked in the legacy environment; also listed in the spec under "Deliberate differences from v0.3.1".
+
+- **ListMLE with extreme logits.** The original computes `log(cumsum(exp(logits - max)))` in float32. When the logits of a list
+  spread over about 100 (measured: 87 is finite, 90 is not), `exp` underflows to 0 and the loss can be `-inf`. The port uses
+  `logcumsumexp` and stays finite.
+- **One item feature with context.** The original fails (`Concatenate` needs at least two inputs, `gam.py:211`); the port runs.
+- **`activation=None`.** In the original it is the default and means identity. The port defaults to ReLU.
 
 ## Symbols
 
@@ -88,6 +100,10 @@ Two details the spec leaves implicit:
 - `eval/context_weights`, `train/context_weights` and `context` exist only when K > 0.
 - Gradients are stored for trainable tensors only (`weight`, `bias`, `gamma`, `beta`); they are taken in training mode with the
   weights restored from `state/*` first. Every measurement restores `state/*` and verifies the restore is exact.
+- `alt` uses other constructor arguments (item hidden sizes 12, 6, 4; context hidden size 5; tanh; momentum 0.9; the last two
+  stored as `meta/activation` and `meta/batch_norm_momentum`), fractional labels and non-contiguous masks. `x`, `mask`, `labels`
+  and `metric_scores` are in document positions, but `eval/*` and `train/*` are the original's raw output, which packs the valid
+  documents of a list to the front. The runner packs the labels the same way before the losses; the tests unpack the outputs.
 - `labels_untied` is `perm / (n - 1) * 4`; it is 0 for a one-document list and -1 everywhere for the empty list.
 - `legacy_training.npz`: `x` is `[steps, B, L, D] = [100, 16, 20, 5]`; step `i` uses batch `i`; losses are measured before the update.
   `default/state` and `stable/state` are the same initial weights. `seeds/{s}/state` is the initial state of the network built

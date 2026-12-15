@@ -1,4 +1,5 @@
 """PyTorch-only tests of the towers and the model."""
+import inspect
 import math
 import re
 from pathlib import Path
@@ -91,17 +92,26 @@ def test_dropout_is_independent_per_document():
     assert not torch.allclose(w, w[:1].expand_as(w))
 
 
-def test_dropout_position_and_rate():
-    tower = GroupedTower(1, 1, (4,), 1, use_batch_norm=False, dropout=0.5)
+@pytest.mark.parametrize("rate", [0.5, 0.2])
+def test_dropout_position_and_rate(rate):
+    tower = GroupedTower(1, 1, (4,), 1, activation=torch.square, use_batch_norm=False, dropout=rate)
     with torch.no_grad():
         tower.linears[0].weight.fill_(1.0)
         tower.linears[1].weight.fill_(1.0)
     out = tower.train()(torch.ones(2000, 1, 1))[:, 0, 0]
-    # four hidden units, each 0 or 1 / (1 - 0.5) = 2; the last linear sums them without dropout
-    assert set(out.tolist()) <= {0.0, 2.0, 4.0, 6.0, 8.0}
-    assert {2.0, 6.0} <= set(out.tolist())
+    # four hidden units, each 0 or 1 / (1 - rate) (its square if dropout came before the activation);
+    # the last linear sums them without dropout
+    unit = {0.5: 2.0, 0.2: 1.25}[rate]
+    assert set(out.tolist()) <= {0.0, unit, 2 * unit, 3 * unit, 4 * unit}
+    assert {unit, 3 * unit} <= set(out.tolist())
     assert abs(out.mean().item() - 4.0) < 0.2
     assert torch.equal(tower.eval()(torch.ones(3, 1, 1)), torch.full((3, 1, 1), 4.0))
+
+
+def test_default_arguments():
+    defaults = {k: p.default for k, p in inspect.signature(RankingGAM).parameters.items()}
+    expected = dict(hidden_dims=(16, 8), pairs=(), batch_norm_momentum=0.999, dropout=0.5)
+    assert {k: defaults[k] for k in expected} == expected
 
 
 def test_seed_makes_weights_reproducible():
@@ -188,6 +198,14 @@ def test_pairwise_logistic_zero_gradient_at_ties():
 def test_list_mle_padding_constant():
     loss = LOSSES["list_mle"](torch.tensor([[-20.0, 0.0]], dtype=torch.float64), torch.tensor([[1.0, -1.0]], dtype=torch.float64))
     assert loss.item() == pytest.approx(0.047376, abs=1e-6)
+
+
+def test_softmax_padding_constant():
+    logits = torch.tensor([[-20.0, -21.0, 0.0]], dtype=torch.float64)
+    loss = LOSSES["softmax"](logits, torch.tensor([[1.0, 0.0, -1.0]], dtype=torch.float64))
+    # the padded document has logit log(1e-10), so it adds 1e-10 to the sum of exponentials:
+    # log(e^-20 + e^-21 + 1e-10) + 20 = log(1 + e^-1 + 1e-10 * e^20) = log(1 + 0.3678794 + 0.0485165) = 0.348116
+    assert loss.item() == pytest.approx(0.348116, abs=1e-6)
 
 
 @pytest.mark.parametrize("dtype", [torch.float64, torch.float32])

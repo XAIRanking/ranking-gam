@@ -1,4 +1,5 @@
 """Tests of the datasets, loaders and collate function."""
+import inspect
 import warnings
 
 import numpy as np
@@ -7,9 +8,10 @@ import pytest
 import torch
 
 from ranking_gam.data import RankingDataset, collate, from_libsvm, from_pandas
+from ranking_gam.losses import LOSSES
 from ranking_gam.metrics import ndcg
 from ranking_gam.models.gam import RankingGAM
-from ranking_gam.train import evaluate, fit, predict
+from ranking_gam.train import evaluate, fit, make_optimizer, predict
 
 
 def test_interleaved_queries():
@@ -194,6 +196,33 @@ def gam(**kw):
 
 def valid_ndcg(model, ds):
     return evaluate(ds, predict(model, ds), k=5).mean()
+
+
+def test_fit_default_arguments():
+    defaults = {k: p.default for k, p in inspect.signature(fit).parameters.items()}
+    expected = dict(loss="approx_ndcg", lr=0.05, batch_size=32, list_size=100, max_steps=15000, eval_every=500,
+                    patience=10, eval_k=5)
+    assert {k: defaults[k] for k in expected} == expected
+
+
+@pytest.mark.parametrize("loss", LOSSES)
+def test_fit_step_matches_manual_step(data, loss):
+    # the pieces used here are checked against v0.3.1 in test_equivalence_tf.py; lists have 5 to 30 documents
+    train, valid = data
+    model, manual = gam(), gam().train()
+    history = fit(model, train, valid, loss=loss, lr=0.03, batch_size=16, list_size=40, max_steps=1, seed=3,
+                  device="cpu")
+    ids = np.random.default_rng(3).permutation(len(train))[:16]
+    batch = collate([train[i] for i in ids], list_size=40)
+    optimizer = make_optimizer(manual, 0.03)
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(3)  # list_mle shuffles tied labels
+        value = LOSSES[loss](manual(batch["x"], None, batch["mask"]), batch["labels"], batch["mask"])
+    value.backward()
+    optimizer.step()
+    assert history[0]["loss"] == value.item()
+    for (name, a), b in zip(model.state_dict().items(), manual.state_dict().values()):
+        assert torch.equal(a, b), name
 
 
 def test_fit_learns(data):

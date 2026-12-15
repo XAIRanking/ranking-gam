@@ -13,7 +13,7 @@ from ranking_gam.train import make_optimizer
 HERE = Path(__file__).parent
 ERRORS_CSV = HERE / "equivalence_errors.csv"
 ERRORS_CSV.write_text("name,max_abs_error,max_rel_error\n")  # emptied at the start of each session
-CASES = ["plain", "nobn", "ctx1", "ctx2", "large"]
+CASES = ["plain", "nobn", "ctx1", "ctx2", "large", "alt"]
 DTYPES = [torch.float64, torch.float32]
 TOL = dict(rtol=1e-5, atol=1e-6)
 
@@ -24,7 +24,7 @@ def load_case(name: str) -> dict[str, np.ndarray]:
 
 
 def build_model(case: dict, prefix: str = "state/", dtype=torch.float64) -> RankingGAM:
-    """Model with dropout 0 and the weights stored under `prefix`; D, K and batch norm are inferred from them."""
+    """Model with dropout 0 and the weights stored under `prefix`; sizes and batch norm are inferred from them."""
     state = {k[len(prefix):]: torch.tensor(v, dtype=dtype) for k, v in case.items() if k.startswith(prefix)}
     shapes = {k: v.shape for k, v in state.items() if k.endswith(".weight")}
 
@@ -33,10 +33,12 @@ def build_model(case: dict, prefix: str = "state/", dtype=torch.float64) -> Rank
         return tuple(shapes[f"{tower}.linears.{i}.weight"][-1] for i in range(n - 1))
 
     K = shapes["context_tower.linears.0.weight"][0] if "context_tower.linears.0.weight" in shapes else 0
+    settings = dict(activation=getattr(torch, str(case["meta/activation"])),
+                    batch_norm_momentum=float(case["meta/batch_norm_momentum"])) if "meta/activation" in case else {}
     model = RankingGAM(
         shapes["item_tower.linears.0.weight"][0], K, hidden_dims=hidden("item_tower"),
         context_hidden_dims=hidden("context_tower") if K else (),
-        use_batch_norm="item_tower.norms.0.gamma" in state, dropout=0.0)
+        use_batch_norm="item_tower.norms.0.gamma" in state, dropout=0.0, **settings)
     model.load_state_dict(state, strict=True)
     return model.to(dtype)
 
@@ -51,6 +53,13 @@ def assert_close(name: str, actual, expected, rtol: float, atol: float) -> None:
     np.testing.assert_allclose(a, e, rtol=rtol, atol=atol, err_msg=name)
 
 
+def unpack(packed, mask):
+    """Document positions from the original's layout, where the valid documents of a list come first (padding is 0)."""
+    out = np.zeros_like(packed)
+    out[mask] = packed[np.arange(mask.shape[1]) < mask.sum(1, keepdims=True)]
+    return out
+
+
 def run(case, dtype, mode, prefix="state/"):
     model = build_model(case, prefix, dtype).train(mode == "train")
     ctx = torch.tensor(case["context"], dtype=dtype) if "context" in case else None
@@ -63,10 +72,11 @@ def check_outputs(name, dtype, mode):
     _, out = run(case, dtype, mode)
     tag = f"{name}/{dtype}/{mode}"
     assert out.logits.dtype == dtype
-    assert_close(f"{tag}/logits", out.logits, case[f"{mode}/logits"], **TOL)
-    assert_close(f"{tag}/subscores", out.subscores, case[f"{mode}/subscores"], **TOL)
+    assert_close(f"{tag}/logits", out.logits, unpack(case[f"{mode}/logits"], case["mask"]), **TOL)
+    assert_close(f"{tag}/subscores", out.subscores, unpack(case[f"{mode}/subscores"], case["mask"]), **TOL)
     if "context" in case:
-        assert_close(f"{tag}/context_weights", out.context_weights, case[f"{mode}/context_weights"], **TOL)
+        assert_close(f"{tag}/context_weights", out.context_weights,
+                     unpack(case[f"{mode}/context_weights"], case["mask"]), **TOL)
     else:
         assert out.context_weights is None
 
@@ -90,6 +100,7 @@ def test_batch_norm_statistics(name, dtype):
     model, _ = run(case, dtype, "train")
     state = model.state_dict()
     expected = {k[len("state_after/"):]: v for k, v in case.items() if k.startswith("state_after/")}
+    assert expected.keys() == {k for k in state if k.endswith((".mean", ".var"))}
     assert bool(expected) == (name != "nobn")
     for k, v in expected.items():
         assert_close(f"{name}/{dtype}/state_after/{k}", state[k], v, **TOL)
@@ -105,16 +116,19 @@ def test_shape_grid(name, dtype):
     assert_close(f"{name}/{dtype}/grid", out, case["grid/subscores"], **TOL)
 
 
+@pytest.mark.parametrize("dtype", DTYPES)
 @pytest.mark.parametrize("loss_name", LOSSES)
 @pytest.mark.parametrize("name", CASES)
-def test_losses_and_gradients(name, loss_name):
+def test_losses_and_gradients(name, loss_name, dtype):
     case = load_case(name)
-    model, out = run(case, torch.float64, "train")
+    model, out = run(case, dtype, "train")
     labels = torch.tensor(case["labels_untied" if loss_name == "list_mle" else "labels"])
     value = LOSSES[loss_name](out.logits, labels)
-    tag = f"{name}/loss/{loss_name}"
-    assert value.shape == () and value.dtype == torch.float64
+    tag = f"{name}/{dtype}/loss/{loss_name}"
+    assert value.shape == () and value.dtype == dtype
     assert_close(f"{tag}/value", value, case[f"loss/{loss_name}/value"], rtol=1e-4, atol=1e-5)
+    if dtype == torch.float32:
+        return  # float32 rounding noise alone exceeds the gradient tolerance
     params = dict(model.named_parameters())
     expected = {k[len(f"loss/{loss_name}/grad/"):]: v for k, v in case.items() if k.startswith(f"loss/{loss_name}/grad/")}
     assert expected.keys() == params.keys()
@@ -140,13 +154,16 @@ def test_list_mle_ties_match_tf():
 
 
 METRICS = {"ndcg": ndcg, "mrr": mrr, "map": average_precision}
+METRIC_KEYS = {"metric/" + k for k in ("ndcg_1", "ndcg_5", "ndcg_full", "mrr_5", "mrr_full", "map_5", "map_full")}
 
 
-@pytest.mark.parametrize("name", ["plain", "large"])
+@pytest.mark.parametrize("name", ["plain", "large", "alt"])
 def test_metrics(name):
     case = load_case(name)
     scores, labels = torch.tensor(case["metric_scores"]), torch.tensor(case["labels"])
-    for key in [k for k in case if k.startswith("metric/")]:
+    keys = {k for k in case if k.startswith("metric/")}
+    assert keys == METRIC_KEYS | ({"metric/mrr_1"} if name == "alt" else set())
+    for key in sorted(keys):
         metric, suffix = key[len("metric/"):].split("_")
         value = METRICS[metric](scores, labels, k=None if suffix == "full" else int(suffix))
         assert value.shape == (len(labels),)
@@ -199,6 +216,7 @@ def test_training_seeds_report():
 def test_optimizer_settings():
     defaults = make_optimizer(build_model(load_case("plain")), 0.05).defaults
     assert defaults["initial_accumulator_value"] == 0.1 and defaults["eps"] == 1e-7 and defaults["lr"] == 0.05
+    assert defaults["weight_decay"] == 0 and defaults["lr_decay"] == 0
 
 
 @pytest.mark.parametrize("dtype", DTYPES)

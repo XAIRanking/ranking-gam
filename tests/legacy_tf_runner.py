@@ -31,7 +31,11 @@ CASES = {  # name: (D, K, use_batch_norm, seed)
     "ctx1": (5, 1, True, 13),
     "ctx2": (5, 2, True, 14),
     "large": (30, 0, True, 15),
+    "alt": (5, 2, True, 19),
 }
+# `alt` also uses other constructor arguments, scatters the padding and uses fractional labels
+ALT_SETTINGS = dict(example_hidden_layer_dims=[12, 6, 4], context_hidden_layer_dims=[5],
+                    activation=tf.nn.tanh, batch_norm_moment=0.9)
 LOSS_KEYS = ["approx_ndcg", "softmax", "pairwise_logistic", "list_mle", "mean_squared"]
 F32 = np.float32
 
@@ -101,7 +105,7 @@ def cname(i):
     return "c_%03d" % i
 
 
-def build_network(D, K, use_bn, seed, x, context, mask):
+def build_network(D, K, use_bn, seed, x, context, mask, **settings):
     tf.keras.backend.clear_session()
     tf.random.set_seed(seed)
     dtype = tf.as_dtype(tf.keras.backend.floatx())
@@ -109,11 +113,10 @@ def build_network(D, K, use_bn, seed, x, context, mask):
     net = gam.GAMRankingNetwork(
         context_feature_columns={cname(k): num(cname(k)) for k in range(K)} or None,
         example_feature_columns={fname(j): num(fname(j)) for j in range(D)},
-        context_hidden_layer_dims=list(HIDDEN),
-        example_hidden_layer_dims=list(HIDDEN),
-        activation=tf.nn.relu,
         use_batch_norm=use_bn,
         dropout=0,
+        **{**dict(context_hidden_layer_dims=list(HIDDEN), example_hidden_layer_dims=list(HIDDEN),
+                  activation=tf.nn.relu), **settings},
     )
     net(make_features(x, context), training=False, mask=mask)  # layers are built lazily
     return net
@@ -174,15 +177,23 @@ def set_state(slots, state):
     assert all(np.array_equal(now[k], state[k]) for k in state)
 
 
+def pack_labels(labels, mask):
+    """Labels in the layout of the network's logits: v0.3.1 moves the valid documents of a list to the front."""
+    packed = -np.ones_like(labels)
+    packed[np.arange(L)[None, :] < mask.sum(1, keepdims=True)] = labels[mask]
+    return packed
+
+
 def components(net, slots, x, context, mask, training):
     """Sub-scores and context weights from the tower layers, recombined to logits.
 
-    Padded positions are filled cyclically exactly as the original does, then zeroed.
+    Padded positions are filled cyclically exactly as the original does, then zeroed. Like the original's logits,
+    the results are packed: the valid documents of a list come first.
     """
-    nd_indices, _ = utils.padded_nd_indices(is_valid=tf.constant(mask))
+    nd_indices, nd_mask = utils.padded_nd_indices(is_valid=tf.constant(mask))
     dtype = tf.keras.backend.floatx()
     xp = tf.reshape(tf.gather_nd(tf.constant(x, dtype=dtype), nd_indices), [B * L, -1])
-    mask_f = tf.constant(mask, dtype=dtype)[..., None]
+    mask_f = tf.cast(nd_mask, dtype)[..., None]
 
     def run(layers, cur, softmax=False):
         for layer in layers:
@@ -220,20 +231,24 @@ def adagrad_step(net, tvars, opt, loss_obj, features, labels, mask):
 
 
 # --------------------------------------------------------------------------- Step 2
-def make_inputs(D, K, seed):
+def make_inputs(D, K, seed, alt):
     rng = np.random.RandomState(seed)
     mask = np.arange(L)[None, :] < SIZES[:, None]
+    if alt:
+        for i in (2, 4, 5, 6):  # lists of 9, 5, 3 and 1 documents; the others keep their padding at the end
+            mask[i] = rng.permutation(mask[i])
+            assert mask[i, SIZES[i]:].any()
     x = rng.randn(B, L, D).astype(F32)
     context = rng.randn(B, K).astype(F32)
-    labels = rng.randint(0, 5, (B, L)).astype(F32)
+    labels = (rng.choice([0, 0.5, 1, 1.5, 2, 3, 4], (B, L)) if alt else rng.randint(0, 5, (B, L))).astype(F32)
     labels[1] = 0
     labels[~mask] = -1
     untied = -np.ones((B, L), F32)
     for i, n in enumerate(SIZES):
         if n == 1:
-            untied[i, 0] = 0  # scaling by n - 1 would divide by zero
+            untied[i, mask[i]] = 0  # scaling by n - 1 would divide by zero
         elif n > 1:
-            untied[i, :n] = rng.permutation(n) / (n - 1) * 4
+            untied[i, mask[i]] = rng.permutation(n) / (n - 1) * 4
     scores = rng.uniform(-7, 7, (B, L)).astype(F32)
     return x, context, mask, labels, untied, scores
 
@@ -248,9 +263,11 @@ def run_case(name, D, K, use_bn, seed):
 
 
 def _run_case(name, D, K, use_bn, seed):
-    x, context, mask, labels, untied, scores = make_inputs(D, K, seed)
+    alt = name == "alt"
+    x, context, mask, labels, untied, scores = make_inputs(D, K, seed, alt)
+    labels_packed, untied_packed = pack_labels(labels, mask), pack_labels(untied, mask)
     ctx = context if K else None
-    net = build_network(D, K, use_bn, seed, x, ctx, mask)
+    net = build_network(D, K, use_bn, seed, x, ctx, mask, **(ALT_SETTINGS if alt else {}))
     slots = collect_slots(net)
     tvars = trainable_vars(slots)
     assert sorted(id(v) for _, v in tvars) == sorted(id(v) for v in net.trainable_variables)
@@ -260,7 +277,7 @@ def _run_case(name, D, K, use_bn, seed):
     opt = tf.keras.optimizers.Adagrad(learning_rate=0.05)
     approx = make_loss("approx_ndcg")
     for _ in range(50):
-        adagrad_step(net, [v for _, v in tvars], opt, approx, features, tf.constant(labels), mask_tf)
+        adagrad_step(net, [v for _, v in tvars], opt, approx, features, tf.constant(labels_packed), mask_tf)
     state = get_state(slots)
 
     out = {
@@ -268,6 +285,8 @@ def _run_case(name, D, K, use_bn, seed):
         "meta/use_batch_norm": np.bool_(use_bn),
         "x": x, "mask": mask, "labels": labels, "labels_untied": untied, "metric_scores": scores,
     }
+    if alt:
+        out.update({"meta/activation": np.str_("tanh"), "meta/batch_norm_momentum": np.float64(0.9)})
     if K:
         out["context"] = context
     out.update({"state/" + k: v for k, v in state.items()})
@@ -304,7 +323,7 @@ def _run_case(name, D, K, use_bn, seed):
     for key in LOSS_KEYS:
         set_state(slots, state)
         with tf.GradientTape() as tape:
-            lab = tf.constant(untied if key == "list_mle" else labels)
+            lab = tf.constant(untied_packed if key == "list_mle" else labels_packed)
             loss = make_loss(key)(lab, tf.cast(net(features, training=True, mask=mask_tf), tf.float32))
         grads = tape.gradient(loss, [v for _, v in tvars])
         assert all(g is not None for g in grads)
@@ -327,8 +346,8 @@ def _run_case(name, D, K, use_bn, seed):
     out.update({"grid/x": grid, "grid/subscores": np.stack(cols, -1).astype(F32)})
     set_state(slots, state)  # the grid is evaluated in inference mode: nothing may have changed
 
-    # metrics
-    for mname, metric in (
+    # metrics (labels and scores in document positions: the network is not involved)
+    metrics = [
         ("ndcg_1", metrics_impl.NDCGMetric("ndcg_1", topn=1)),
         ("ndcg_5", metrics_impl.NDCGMetric("ndcg_5", topn=5)),
         ("ndcg_full", metrics_impl.NDCGMetric("ndcg_full", topn=None)),
@@ -336,9 +355,14 @@ def _run_case(name, D, K, use_bn, seed):
         ("mrr_full", metrics_impl.MRRMetric("mrr_full", topn=None)),
         ("map_5", metrics_impl.MeanAveragePrecisionMetric("map_5", topn=5)),
         ("map_full", metrics_impl.MeanAveragePrecisionMetric("map_full", topn=None)),
-    ):
+    ]
+    if alt:
+        metrics.append(("mrr_1", metrics_impl.MRRMetric("mrr_1", topn=1)))
+    for mname, metric in metrics:
         value, _ = metric.compute(tf.constant(labels), tf.constant(scores), None)
         out["metric/" + mname] = value.numpy()[:, 0].astype(F32)
+    if alt:  # a first relevant document at rank 2: the cutoff at 1 changes the result, a cutoff at 2 would not
+        assert ((out["metric/mrr_1"] == 0) & (out["metric/mrr_full"] == 0.5)).any()
 
     print("%-6s recombination max abs error: eval %.2e train %.2e" % (name, err_eval, err_train))
     return out
