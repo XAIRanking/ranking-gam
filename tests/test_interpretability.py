@@ -1,14 +1,21 @@
 """Tests of the interpretability utilities."""
-import numpy as np
-import pytest
-import torch
+import matplotlib
 
-import ranking_gam.interpretability as interp
+matplotlib.use("Agg")  # set before pyplot is imported anywhere in the tests
+
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+import pytest  # noqa: E402
+import torch  # noqa: E402
+from matplotlib.collections import QuadMesh  # noqa: E402
+
+import ranking_gam.interpretability as interp  # noqa: E402
 from ranking_gam.data import RankingDataset
 from ranking_gam.interpretability import (effective_range, get_context_weights, get_feature_contributions, make_grid,
                                           pair_shape_function, permutation_importance, shape_function)
 from ranking_gam.models.gam import RankingGAM
 from ranking_gam.train import fit
+from ranking_gam.visualization import plot_context_weights, plot_pair_heatmap, plot_shape_function
 
 
 def model_with(**kw):
@@ -162,3 +169,46 @@ def test_permutation_importance_shuffles_one_column_within_queries(monkeypatch):
         for q in range(len(ds)):
             rows = ds.order[ds.bounds[q] : ds.bounds[q + 1]]
             assert np.array_equal(np.sort(X[rows, j]), np.sort(ds.X[rows, j]))
+
+
+@pytest.fixture(autouse=True)
+def close_figures():
+    yield
+    plt.close("all")
+
+
+def test_plot_shape_function_centers():
+    ax = plot_shape_function(np.array([0.0, 1.0, 2.0]), np.array([1.0, 2.0, 3.0]))
+    np.testing.assert_allclose(ax.lines[0].get_ydata(), [-1.0, 0.0, 1.0])
+    ax = plot_shape_function(np.array([0.0, 1.0, 2.0]), np.array([1.0, 2.0, 3.0]), center=False)
+    np.testing.assert_allclose(ax.lines[0].get_ydata(), [1.0, 2.0, 3.0])
+
+
+def test_plot_pair_heatmap_orientation():
+    values = np.arange(6.0).reshape(2, 3) - 2.0
+    ax = plot_pair_heatmap(np.array([0.0, 1.0]), np.array([0.0, 1.0, 2.0]), values)
+    meshes = [c for c in ax.collections if isinstance(c, QuadMesh)]
+    assert len(meshes) == 1
+    np.testing.assert_array_equal(np.asarray(meshes[0].get_array()).reshape(2, 3), values)
+    assert ax.get_xlabel() == "feature j" and ax.get_ylabel() == "feature i"
+    assert meshes[0].get_clim() == (-3.0, 3.0)  # symmetric around 0
+
+
+def test_plot_pair_heatmap_all_zero():
+    ax = plot_pair_heatmap(np.array([0.0, 1.0]), np.array([0.0, 1.0]), np.zeros((2, 2)))  # -W error: no warning
+    assert ax.collections[0].get_clim() == (-1.0, 1.0)
+
+
+def test_plot_context_weights_labels():
+    ax = plot_context_weights(np.random.default_rng(0).random((3, 2)), ["ctx a", "ctx b", "ctx c"], ["f1", "f2"])
+    assert [t.get_text() for t in ax.get_xticklabels()] == ["f1", "f2"]
+    assert [t.get_text() for t in ax.get_yticklabels()] == ["ctx a", "ctx b", "ctx c"]
+    with pytest.raises(ValueError):
+        plot_context_weights(np.zeros((3, 2)), feature_names=["only one"])
+
+
+def test_plots_use_given_axes():
+    _, ax = plt.subplots()
+    assert plot_shape_function(np.arange(3.0), np.arange(3.0), ax=ax) is ax
+    assert plot_pair_heatmap(np.arange(2.0), np.arange(3.0), np.ones((2, 3)), ax=ax) is ax
+    assert plot_context_weights(np.ones((2, 3)), ax=ax) is ax
