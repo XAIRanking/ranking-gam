@@ -209,7 +209,7 @@ def test_training_seeds_report():
     reference = case["seeds/ndcg_5"].astype(np.float64)
     with ERRORS_CSV.open("a") as f:
         for name, v in (("torch", np.array(values)), ("tf", reference)):
-            f.write(f"seeds/ndcg5_{name}_mean,{v.mean():.4f},\nseeds/ndcg5_{name}_std,{v.std():.4f},\n")
+            f.write(f"seeds/ndcg5_{name}_mean,{v.mean():.4f},\nseeds/ndcg5_{name}_std,{v.std(ddof=1):.4f},\n")
     assert np.isfinite(values).all() and np.isfinite(reference).all()
 
 

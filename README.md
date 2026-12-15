@@ -1,10 +1,192 @@
 # ranking_gam
 
-PyTorch port of the TF-Ranking v0.3.1 GAM.
+PyTorch port of `GAMRankingNetwork` from TF-Ranking v0.3.1, the generalized additive model for ranking of
+Zhuang et al. (arXiv:2005.02553). Each feature has its own small network. The scores of the features are summed
+into one score per document. Optional context features weight the feature networks per query. Optional pairwise
+terms are an extension of this package, not part of v0.3.1.
+
+## Install
+
+Python 3.12 or later. From this folder:
+
+```bash
+pip install -e .            # torch, numpy, pandas, scikit-learn, matplotlib
+pip install -e ".[test]"    # adds pytest
+```
+
+## Example
+
+The block below loads three LibSVM files with qid fields (`train.txt`, `vali.txt`, `test.txt`), trains a model,
+and writes one score per row of `test.txt`.
+
+```python
+import numpy as np
+
+from ranking_gam import RankingGAM, evaluate, fit, from_libsvm, predict
+
+train = from_libsvm("train.txt")
+valid = from_libsvm("vali.txt", n_features=train.num_features)
+test = from_libsvm("test.txt", n_features=train.num_features)
+
+model = RankingGAM(num_features=train.num_features, seed=0)
+fit(model, train, valid)  # restores the weights with the best validation NDCG@5
+scores = predict(model, test)
+np.savetxt("test_scores.txt", scores)  # one score per row of test.txt, in file order
+
+print(f"test NDCG@5: {evaluate(test, scores, k=5).mean():.4f}")
+```
+
+## Input rules
+
+- Every line of a LibSVM file needs a qid. Feature indices are 1-based unless `zero_based=True` is passed.
+- Each qid is one list. Rows of a list keep their input order, and queries may be interleaved in the file.
+- Every feature must be a finite number. NaN and infinity raise an error, so impute missing values first.
+- Labels must be finite and >= 0. A label of -1 (unjudged) raises an error. Remove those rows or relabel them first.
+- Predictions are float32, one per input row.
+- `from_pandas(df, label, qid, features, context=())` builds a dataset from DataFrame columns.
+
+## Model and training
+
+`RankingGAM(num_features, num_context_features=0, hidden_dims=(16, 8), context_hidden_dims=(), pairs=(),
+pair_hidden_dims=(16, 8), activation=torch.relu, use_batch_norm=True, batch_norm_momentum=0.999, dropout=0.5,
+seed=None)`. Context features need `context_hidden_dims`. The default activation is ReLU.
+
+`fit(model, train, valid, loss="approx_ndcg", lr=0.05, batch_size=32, list_size=100, max_steps=15000,
+eval_every=500, patience=10, eval_k=5, seed=0, device=None)`:
+
+- Optimizer: AdaGrad with the Keras defaults (initial accumulator 0.1, epsilon 1e-7).
+- Every `eval_every` steps it computes the mean validation NDCG@`eval_k`.
+- It stops after `patience` evaluations without a strictly higher value, then restores the best weights.
+- It returns one dict per evaluation: `step`, `loss` (mean since the previous evaluation) and `valid_ndcg`.
+- Losses: `approx_ndcg`, `softmax`, `pairwise_logistic`, `list_mle` and `mean_squared`.
+- Lists longer than `list_size` get a random sample of `list_size` rows at every step.
+- Batches wrap across passes over the data, so one batch can contain the same list twice.
+- `device` defaults to CUDA when it is available. The CUDA code paths were never run (see Not verified).
+
+Other points:
+
+- `list_mle` is random when labels are tied: each call draws a new order of the tied documents. `fit` seeds this
+  draw, so runs with the same `seed` are reproducible on CPU.
+- With the default `batch_norm_momentum=0.999`, the batch-norm moving averages need a few thousand steps to settle.
+  For short experiments, lower `batch_norm_momentum`.
+- Interactions (`pairs`) are an extension. Report a model with pairs as a separate variant, not as the paper's model.
+- `interpretability.py` has `get_feature_contributions`, `get_context_weights`, `shape_function`,
+  `pair_shape_function`, `effective_range` and `permutation_importance`. `visualization.py` plots their outputs.
+
+## Evaluation and fair comparison
+
+- `predict(model, dataset)` scores the full lists in evaluation mode and returns one float32 score per input row.
+- `evaluate(dataset, scores, metric=ndcg, k=None, seed=0)` returns one value per query.
+- Pass the scores of the whole dataset to `evaluate` in one call. Ties are broken by a random permutation drawn
+  per call. Calling `evaluate` or the functions in `metrics.py` query by query reuses the same tie permutation
+  for queries of the same length, which biases rankers that produce tied scores.
+- To compare rankers, export each ranker's scores for the same file, then evaluate all of them with `evaluate`
+  on the whole dataset.
+- Queries without a relevant document score 0 here. LightGBM counts them as 1, so its NDCG will not match
+  this package on such queries.
+
+## Deliberate differences from v0.3.1
+
+1. **Non-contiguous masks.** The original returns scores packed to the front, so mask `[0, 1, 0, 1]` yields logits for documents 1 and 3 at positions 0 and 1. The port keeps every score at its own position. Results are identical when padding is at the end, the only case its pipeline produces.
+2. **Padded items when ranking.** The original places them at `min - 1e-6`, which float32 rounds away for large scores and creates ties. The port always ranks them last.
+3. **Context features without hidden layers.** The original silently applies a softmax to a single number, giving constant weights. The port raises an error.
+4. **Ties** use a different random generator: in ListMLE (a fresh order at every call, as in the original) and in the metrics (a seeded permutation).
+5. **Extreme logits in ListMLE.** The original can return `-inf` when the logits of a list spread over more than 87 and the lowest ones are ranked last (float32 underflow); the port stays finite.
+6. **One item feature with context.** The original fails; the port runs.
+7. **Default activation.** In the original, `activation=None` means no activation; the port defaults to ReLU, the value the paper and the library's example use.
+
+## Verification
+
+Test suite, in the `ranking_gam_pt` conda environment: `pytest -q -W error` gives `260 passed, 2 skipped`.
+The 2 skipped tests are CUDA tests, skipped because this machine has no GPU.
+
+Equivalence with v0.3.1. The reference values come from `tests/legacy_tf_runner.py`, which runs the original
+`GAMRankingNetwork` in TensorFlow 2.3.0 with tensorflow-ranking 0.3.1 (see Reference environment). The tests compare
+outputs, losses, gradients, metrics, batch-norm statistics and training losses with these values. Tolerances are
+`|a - e| <= atol + rtol * |e|`.
+
+Error table, from `tests/equivalence_errors.csv` after a full run (one row per test array, grouped here).
+Columns:
+
+- Max abs: largest `|a - e|`.
+- Max rel: largest `|a - e| / max(|e|, atol)`, as written to the CSV. It is large where `e` is near zero.
+- Max share: largest `|a - e| / (atol + rtol * |e|)`, element by element. A share below 1 passes. This
+  column is not in the CSV. It was computed by re-running a copy of the test module kept outside the repository.
+
+| Group | Tolerance (rtol, atol) | float64 max abs | float64 max rel | float64 max share | float32 max abs | float32 max rel | float32 max share |
+|---|---|---|---|---|---|---|---|
+| Logits | 1e-5, 1e-6 | 2.73e-07 | 5.76e-08 | 0.005 | 3.81e-06 | 7.44e-05 | 0.317 |
+| Sub-scores | 1e-5, 1e-6 | 2.14e-07 | 5.92e-08 | 0.005 | 1.43e-06 | 1.58e-03 | 0.448 |
+| Context weights | 1e-5, 1e-6 | 2.94e-08 | 5.67e-08 | 0.004 | 5.96e-08 | 2.84e-07 | 0.016 |
+| Shape grids | 1e-5, 1e-6 | 1.19e-07 | 5.92e-08 | 0.005 | 9.54e-07 | 8.82e-05 | 0.251 |
+| Batch-norm statistics | 1e-5, 1e-6 | 1.38e-07 | 5.88e-08 | 0.005 | 1.19e-07 | 1.19e-02 | 0.012 |
+| Loss values | 1e-4, 1e-5 | 2.69e-06 | 1.08e-07 | 0.001 | 3.81e-06 | 2.52e-07 | 0.003 |
+| Gradients | 1e-4, 1e-5 | 2.72e-06 | 2.53e-02 | 0.026 | n/a | n/a | n/a |
+| Metrics | 1e-5, 1e-6 | n/a | n/a | n/a | 5.96e-08 | 1.39e-07 | 0.011 |
+| Training losses | 1e-4 / 1e-3 (default / stable) | n/a | n/a | n/a | 1.53e-05 | 1.89e-07 | 0.001 |
+
+Notes on the table:
+
+- Gradients are compared in float64 only. Float32 rounding noise alone reaches five times the gradient tolerance.
+- Metrics and training losses use float32 inputs only.
+- The largest share is 0.448 (float32, sub-scores of the `alt` case in training mode). The largest float64 share is
+  0.026 (approx-NDCG gradient of `item_tower.linears.0.weight`, `alt` case). Both are inside the tolerance.
+- Batch-norm statistics are checked after one training step. The training losses use 5 AdaGrad steps (default
+  setup) and 100 steps (stable setup, softmax loss, rate 0.005).
+- Shape grids include the `shape_function` checks of the interpretability module.
+
+10-seed NDCG@5 on held-out data, default setup (approx-NDCG, AdaGrad rate 0.05, 100 steps, dropout 0). Both
+implementations start from the same TF initial weights and see the same 100 batches of 16 lists of 20 documents.
+NDCG@5 is computed on 64 held-out lists of 20 documents.
+
+| Implementation | Mean NDCG@5 | Sample standard deviation (ddof=1) |
+|---|---|---|
+| PyTorch (this package) | 0.8682 | 0.0455 |
+| TensorFlow v0.3.1 | 0.8629 | 0.0518 |
+
+This comparison has no pass threshold. Long default training runs are chaotic: two arithmetically equivalent
+PyTorch versions of the same model differed by more than 1e-3 after about 10 to 25 steps. Per-seed values differ by
+up to about 0.02 between the two implementations, so only the means and spreads are reported.
+
+The 10-seed comparison runs a plain training loop in the tests, not the public `fit`.
+
+Not verified:
+
+- CUDA. The code paths exist, but no GPU was available.
+- Dropout above 0 against TensorFlow. The random streams differ, so only dropout 0 is compared.
+- Long training runs step by step against TensorFlow (see the 10-seed table).
+- Interactions. v0.3.1 has no counterpart, so they are tested on their own, not against a reference.
+
+## Benchmark
+
+`tests/benchmark.py` compares the vectorized item towers with a looped version. The looped version has one
+single-group tower per feature and lives only in the benchmark file. Run it with `python tests/benchmark.py`.
+Defaults: 136 features, 32 lists of 100 documents, hidden sizes 16 and 8, batch norm on, 20 timed runs after 3
+warm-ups, dropout 0, training mode, CPU.
+
+Output of the run reported here (macOS 27.2.1, arm64, Python 3.12.16, torch 2.15.0, 4 threads from
+`torch.get_num_threads()`, CPU):
+
+| Variant | Forward (ms) | Backward (ms) | Peak memory (MB) | Peak minus baseline (MB) |
+|---|---:|---:|---:|---:|
+| Looped | 74.35 | 138.52 | 462.5 | 157.7 |
+| Vectorized | 19.64 | 51.26 | 555.4 | 254.7 |
+
+Looped / vectorized: forward 3.79x, backward 2.70x, peak 0.83x, peak minus baseline 0.62x.
+
+How the table was measured:
+
+- Times are medians of 20 runs after 3 warm-ups. Forward and backward are timed separately, in training mode, with dropout 0.
+- Before timing, both towers must give outputs equal within 1e-5 in evaluation mode. This run had a maximum difference of 0.
+- Peak memory comes from a fresh process per variant that runs one forward and one backward pass. The column "Peak memory" is
+  `ru_maxrss` (the process high-water mark, including Python and torch). The last column subtracts the value measured
+  just before the first forward pass. If the pass stays below an earlier peak, that difference is 0.
+- The run shared the machine with an unrelated process (`python -m benchmark.run --hours 2`) that used about 3 CPU cores
+  while the benchmark ran. Rerun `python tests/benchmark.py` on an idle machine before quoting these times.
 
 ## Reference environment
 
-Legacy TensorFlow environment `tfr_legacy` (Plan A, x86_64 under Rosetta, TensorFlow 2.3.0),
+Legacy TensorFlow environment `tfr_legacy` (x86_64 under Rosetta, TensorFlow 2.3.0),
 used to extract reference values from the original v0.3.1 source in `..`.
 
 ```bash
@@ -16,7 +198,7 @@ conda run -n tfr_legacy pip install "tensorflow==2.3.0" "tensorflow-ranking==0.3
     "protobuf==3.20.3" "numpy==1.18.5" "tensorflow-serving-api==2.3.0"
 ```
 
-Notes: the bare Plan A pins (`tensorflow==2.3.0`, `protobuf<3.21`) fail to resolve because pip
+Notes: the bare pins (`tensorflow==2.3.0`, `protobuf<3.21`) fail to resolve because pip
 picks `tensorflow-serving-api` 2.5.x; the extra pins above fix it. Run everything from the
 parent folder `..` so that `tensorflow_ranking` resolves to the local source, not site-packages.
 
