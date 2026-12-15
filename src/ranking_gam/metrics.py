@@ -4,8 +4,9 @@ Every metric is `metric(scores, labels, mask=None, k=None, seed=0) -> [B]` with 
 A document is valid if `mask` is true (when given) and its label is >= 0. Lists without relevant documents score 0.
 
 Evaluate a whole dataset in ONE call. Ties are broken by a random permutation drawn from `seed` at each call, so
-separate calls with the same seed reuse the same permutations: with constant scores on label-sorted data the mean
-NDCG@1 is 0.347 in one call over 2000 lists, but 0.325 in batches of 32 and 0.200 one list at a time.
+separate calls with the same seed reuse the same permutations. Lists labeled [4, 3, 2, 1, 0] with constant scores and
+seed 0: expected mean NDCG@1 0.347; measured 0.343 in one call over 2000 lists, 0.325 in batches of 32, 0.200 one list
+at a time. `evaluate` in train.py makes the single call for a whole dataset.
 """
 import torch
 from torch import Tensor

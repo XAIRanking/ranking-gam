@@ -7,6 +7,9 @@ import pytest
 import torch
 
 from ranking_gam.data import RankingDataset, collate, from_libsvm, from_pandas
+from ranking_gam.metrics import ndcg
+from ranking_gam.models.gam import RankingGAM
+from ranking_gam.train import evaluate, fit, predict
 
 
 def test_interleaved_queries():
@@ -160,3 +163,179 @@ def test_from_libsvm_without_qid(tmp_path):
     path.write_text("1 1:0.5\n0 1:1.0\n")
     with pytest.raises(ValueError, match="qid"):
         from_libsvm(path)
+
+
+# ---- training and prediction
+def make_data(n_queries, seed, n_features=6):
+    """Queries of 5 to 30 documents; label driven by x0 and x1 ** 2 with noise, binned to 0..4."""
+    rng = np.random.default_rng(seed)
+    sizes = rng.integers(5, 31, n_queries)
+    X = rng.normal(size=(sizes.sum(), n_features))
+    z = X[:, 0] + X[:, 1] ** 2 + 0.3 * rng.normal(size=len(X))
+    y = np.digitize(z, np.quantile(z, [0.4, 0.65, 0.85, 0.95]))
+    return RankingDataset(X, y, np.repeat(np.arange(n_queries), sizes))
+
+
+def query_ids(ds):
+    """Query index of every input row."""
+    qid = np.empty(ds.num_rows, dtype=int)
+    qid[ds.order] = np.repeat(np.arange(len(ds)), np.diff(ds.bounds))
+    return qid
+
+
+@pytest.fixture(scope="module")
+def data():
+    return make_data(200, 0), make_data(50, 1)
+
+
+def gam(**kw):
+    return RankingGAM(6, seed=0, **{"dropout": 0.0, **kw})
+
+
+def valid_ndcg(model, ds):
+    return evaluate(ds, predict(model, ds), k=5).mean()
+
+
+def test_fit_learns(data):
+    train, valid = data
+    model = gam(batch_norm_momentum=0.9)
+    before = valid_ndcg(model, valid)
+    fit(model, train, valid, max_steps=300, eval_every=100)
+    after = valid_ndcg(model, valid)
+    print(f"valid NDCG@5 before {before:.4f} after {after:.4f}")
+    assert after > before + 0.1
+
+
+def test_fit_is_reproducible(data):
+    train, valid = data
+    out = []
+    for _ in range(2):
+        model = gam(dropout=0.5)
+        fit(model, train, valid, max_steps=40, eval_every=20)
+        out.append(predict(model, valid))
+    assert np.array_equal(*out)
+
+
+def test_fit_restores_best_weights(data):
+    train, valid = data
+    model = gam(batch_norm_momentum=0.9)
+    history = fit(model, train, valid, max_steps=300, eval_every=50)
+    assert set(history[0]) == {"step", "loss", "valid_ndcg"}
+    assert abs(valid_ndcg(model, valid) - max(h["valid_ndcg"] for h in history)) < 1e-6
+    assert not model.training
+
+
+def test_fit_leaves_global_random_state(data):
+    train, valid = data
+    torch.manual_seed(5)
+    np.random.seed(5)
+    t, n = torch.get_rng_state(), np.random.get_state()[1].copy()
+    fit(gam(dropout=0.5), train, valid, max_steps=20, eval_every=10)
+    assert torch.equal(torch.get_rng_state(), t)
+    assert np.array_equal(np.random.get_state()[1], n)
+
+
+def test_fit_stops_early(data):
+    train, valid = data
+    history = fit(gam(use_batch_norm=False), train, valid, lr=0.0, patience=2, eval_every=10, max_steps=1000)
+    assert history[-1]["step"] == 30
+
+
+def test_fit_evaluates_short_runs(data):
+    train, valid = data
+    history = fit(gam(), train, valid, max_steps=7, eval_every=500)
+    assert [h["step"] for h in history] == [7]
+
+
+def test_fit_validates_arguments(data):
+    train, valid = data
+    with pytest.raises(ValueError, match="approx_ndcg"):
+        fit(gam(), train, valid, loss="nope")
+    with pytest.raises(ValueError, match="expected 6.*got 5"):
+        fit(gam(), make_data(5, 0, n_features=5), valid)
+    with pytest.raises(ValueError, match="expected 6.*got 5"):
+        fit(gam(), train, make_data(5, 0, n_features=5))
+    with pytest.raises(ValueError, match="context.*expected 1.*got 0"):
+        fit(RankingGAM(6, 1, context_hidden_dims=(4,), seed=0), train, valid)
+
+
+def test_fit_diverged_training_raises(data):
+    train, valid = data
+    with pytest.raises(ValueError, match="NaN or infinity"):
+        fit(gam(), train, valid, loss="mean_squared", lr=1e30, max_steps=50, eval_every=10)
+
+
+def test_evaluate_constant_scores():
+    n = 2000
+    # interleaved queries: row r belongs to query r % n and has label 4 - r // n
+    ds = RankingDataset(np.zeros((5 * n, 1)), np.repeat([4, 3, 2, 1, 0], n), np.tile(np.arange(n), 5))
+    values = evaluate(ds, np.zeros(5 * n), k=1)
+    assert values.shape == (n,) and 0.3 < values.mean() < 0.4
+
+
+def test_evaluate_matches_metric_per_query(data):
+    _, valid = data
+    scores = np.random.default_rng(0).normal(size=valid.num_rows)  # float64, untied
+    values = evaluate(valid, scores, k=5)
+    for q in (0, 7, len(valid) - 1):
+        item = valid[q]
+        expected = ndcg(item["x"][:, 0].new_tensor(scores[item["rows"].numpy()])[None], item["labels"][None], k=5)
+        assert values[q] == pytest.approx(expected.item(), abs=1e-6)
+
+
+def test_evaluate_keeps_float64_scores():
+    # scores differing by 1e-12 are distinct in float64 (a perfect ranking) but tied after rounding to float32
+    ds = RankingDataset(np.zeros((3, 1)), np.array([2, 1, 0]), np.zeros(3, dtype=int))
+    assert evaluate(ds, [1 + 2e-12, 1 + 1e-12, 1.0], k=3)[0] == pytest.approx(1.0)
+    assert evaluate(ds, np.array([1 + 2e-12, 1 + 1e-12, 1.0]), k=3)[0] == pytest.approx(1.0)
+
+
+def test_evaluate_rejects_wrong_length(data):
+    _, valid = data
+    with pytest.raises(ValueError, match="scores"):
+        evaluate(valid, np.zeros(valid.num_rows - 1))
+
+
+def test_predict_row_order(data):
+    _, valid = data
+    perm = np.random.default_rng(0).permutation(valid.num_rows)
+    shuffled = RankingDataset(valid.X[perm], valid.y[perm], query_ids(valid)[perm])
+    model = gam(batch_norm_momentum=0.9).eval()
+    assert np.allclose(predict(model, shuffled), predict(model, valid)[perm], atol=1e-5)
+    assert np.allclose(predict(model, valid, batch_size=7), predict(model, valid, batch_size=1000), atol=1e-5)
+
+
+def test_predict_scores_long_lists():
+    ds = RankingDataset(np.random.default_rng(0).normal(size=(250, 6)), np.zeros(250), np.zeros(250, dtype=int))
+    scores = predict(gam(), ds)
+    assert scores.shape == (250,) and scores.dtype == np.float32
+    assert np.isfinite(scores).all() and scores.std() > 0
+
+
+def test_predict_leaves_model_untouched(data):
+    _, valid = data
+    model = gam(dropout=0.5).train()
+    before = {k: v.clone() for k, v in model.state_dict().items()}
+    assert np.array_equal(predict(model, valid), predict(model, valid))
+    assert model.training
+    assert all(torch.equal(v, model.state_dict()[k]) for k, v in before.items())
+
+
+def test_predict_wrong_width(data):
+    with pytest.raises(ValueError, match="expected 6.*got 5"):
+        predict(gam(), make_data(5, 0, n_features=5))
+
+
+def test_constant_column_and_single_document_queries():
+    ds = make_data(40, 3)
+    X = ds.X.copy()
+    X[:, 3] = 1.0
+    n = 20
+    X = np.vstack([X, np.random.default_rng(0).normal(size=(n, 6)).astype(np.float32)])
+    y = np.concatenate([ds.y, np.ones(n)])
+    qid = np.concatenate([query_ids(ds), 1000 + np.arange(n)])
+    ds = RankingDataset(X, y, qid)
+    model = gam()
+    history = fit(model, ds, ds, max_steps=30, eval_every=10)
+    assert all(np.isfinite(h["loss"]) for h in history)
+    assert all(torch.isfinite(p).all() for p in model.parameters())

@@ -8,6 +8,7 @@ import torch
 from ranking_gam.losses import LOSSES
 from ranking_gam.metrics import average_precision, mrr, ndcg
 from ranking_gam.models.gam import RankingGAM
+from ranking_gam.train import make_optimizer
 
 HERE = Path(__file__).parent
 ERRORS_CSV = HERE / "equivalence_errors.csv"
@@ -134,3 +135,51 @@ def test_metrics(name):
         value = METRICS[metric](scores, labels, k=None if suffix == "full" else int(suffix))
         assert value.shape == (len(labels),)
         assert_close(f"{name}/{key}", value, case[key], **TOL)
+
+
+# ---- training: AdaGrad steps on the batches of legacy_training.npz (float32, no padding, dropout 0)
+def train_steps(case, prefix, loss_name, lr, steps):
+    """Per-step losses, measured before each update, of the PyTorch model trained on the fixture batches."""
+    model = build_model(case, prefix, dtype=torch.float32).train()
+    optimizer = make_optimizer(model, lr)
+    losses = []
+    for i in range(steps):
+        loss = LOSSES[loss_name](model(torch.tensor(case["x"][i])), torch.tensor(case["labels"][i]))
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+        losses.append(loss.item())
+    return model, np.array(losses)
+
+
+def test_training_default():
+    case = load_case("training")
+    _, losses = train_steps(case, "default/state/", "approx_ndcg", 0.05, 5)
+    assert_close("training/default/losses", losses, case["default/losses"], rtol=1e-4, atol=0)
+
+
+def test_training_stable():
+    case = load_case("training")
+    _, losses = train_steps(case, "stable/state/", "softmax", 0.005, 100)
+    assert_close("training/stable/losses", losses, case["stable/losses"], rtol=1e-3, atol=0)
+
+
+def test_training_seeds_report():
+    # chaotic: only reports mean and standard deviation of held-out NDCG@5 (columns: value, empty)
+    case = load_case("training")
+    values = []
+    for s in range(10):
+        model, _ = train_steps(case, f"seeds/{s}/state/", "approx_ndcg", 0.05, 100)
+        with torch.no_grad():
+            scores = model.eval()(torch.tensor(case["x_test"]))
+        values.append(ndcg(scores, torch.tensor(case["labels_test"]), k=5).mean().item())
+    reference = case["seeds/ndcg_5"].astype(np.float64)
+    with ERRORS_CSV.open("a") as f:
+        for name, v in (("torch", np.array(values)), ("tf", reference)):
+            f.write(f"seeds/ndcg5_{name}_mean,{v.mean():.4f},\nseeds/ndcg5_{name}_std,{v.std():.4f},\n")
+    assert np.isfinite(values).all() and np.isfinite(reference).all()
+
+
+def test_optimizer_settings():
+    defaults = make_optimizer(build_model(load_case("plain")), 0.05).defaults
+    assert defaults["initial_accumulator_value"] == 0.1 and defaults["eps"] == 1e-7 and defaults["lr"] == 0.05
