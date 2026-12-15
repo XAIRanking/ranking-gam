@@ -123,6 +123,22 @@ def test_losses_and_gradients(name, loss_name):
         assert_close(f"{tag}/grad/{k}", g, expected[k], rtol=1e-4, atol=1e-5)
 
 
+def test_list_mle_ties_match_tf():
+    # v0.3.1 draws a new order of the tied documents at every call: one value per order, all equally likely
+    case = load_case("list_mle_ties")
+    logits, labels = torch.tensor(case["logits"], dtype=torch.float64), torch.tensor(case["labels"])
+    calls = 6000
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(0)
+        values, counts = np.unique([LOSSES["list_mle"](logits, labels).item() for _ in range(calls)], return_counts=True)
+        two_lists = [LOSSES["list_mle"](logits.repeat(2, 1), labels.repeat(2, 1)).item() for _ in range(20)]
+    assert len(values) == len(case["values"]) == 12
+    assert_close("list_mle_ties/values", values, case["values"], rtol=1e-4, atol=1e-5)
+    p = 1 / 12
+    assert (np.abs(counts - calls * p) < 5 * (calls * p * (1 - p)) ** 0.5).all(), counts
+    assert not np.isin(np.round(two_lists, 9), np.round(values, 9)).all()  # each list has its own order
+
+
 METRICS = {"ndcg": ndcg, "mrr": mrr, "map": average_precision}
 
 

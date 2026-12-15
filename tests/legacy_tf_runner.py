@@ -403,6 +403,20 @@ def run_training():
     return out
 
 
+# --------------------------------------------------------------------------- Step 4
+def run_list_mle_ties():
+    """Distinct ListMLE values over many calls on one list with tied labels: one per order of the tied documents."""
+    logits = np.array([[0.3, -1.2, 1.5, 0.9, -0.4, 2.1]], F32)
+    labels = np.array([[2, 1, 1, 0, 0, 0]], F32)
+    tf.random.set_seed(0)
+    loss = make_loss("list_mle")
+    values = np.unique([loss(labels, logits).numpy() for _ in range(2000)])
+    assert len(values) == 12, values  # 2! x 3!
+    assert np.diff(values).min() > 1e-2, values  # far more than the tolerance of the test
+    print("list_mle ties", values)
+    return {"logits": logits, "labels": labels, "values": values}
+
+
 def save(path, arrays):
     for k, v in arrays.items():
         if v.dtype.kind == "f":
@@ -420,6 +434,7 @@ def main():
     for name, spec in CASES.items():
         save(os.path.join(args.out, "legacy_%s.npz" % name), run_case(name, *spec))
     save(os.path.join(args.out, "legacy_training.npz"), run_training())
+    save(os.path.join(args.out, "legacy_list_mle_ties.npz"), run_list_mle_ties())
 
 
 if __name__ == "__main__":

@@ -52,9 +52,12 @@ def pairwise_logistic(logits: Tensor, labels: Tensor, mask: Tensor | None = None
 
 
 def list_mle(logits: Tensor, labels: Tensor, mask: Tensor | None = None) -> Tensor:
+    """Random when labels are tied: each call draws a new order of the tied documents from the global torch generator."""
     labels, valid = _prepare(logits, labels, mask)
-    logits = torch.where(valid, logits, LOG_EPSILON)
-    order = torch.sort(torch.where(valid, labels, -1.0), descending=True, stable=True).indices  # padding last
+    perm = torch.rand(labels.shape, device=labels.device).argsort(-1)  # one per list
+    labels = torch.where(valid, labels, -1.0).gather(1, perm)
+    logits = torch.where(valid, logits, LOG_EPSILON).gather(1, perm)
+    order = torch.sort(labels, descending=True, stable=True).indices  # padding last
     logits = logits.gather(1, order)
     # log of the reverse cumulative sum of exp(logits), minus the logits; padded terms stay in the sum
     tail = torch.logcumsumexp(logits.flip(1), 1).flip(1)

@@ -216,6 +216,20 @@ def test_fit_is_reproducible(data):
     assert np.array_equal(*out)
 
 
+def test_fit_list_mle_is_reproducible(data):
+    # the labels are tied, so the loss draws random numbers: they must come from the seed of fit alone
+    train, valid = data
+    out = []
+    for global_seed in (1, 2):
+        torch.manual_seed(global_seed)
+        model = gam()
+        history = fit(model, train, valid, loss="list_mle", max_steps=10, eval_every=5)
+        out.append((history, model.state_dict()))
+    (history_a, a), (history_b, b) = out
+    assert history_a == history_b
+    assert all(torch.equal(a[k], b[k]) for k in a)
+
+
 def test_fit_restores_best_weights(data):
     train, valid = data
     model = gam(batch_norm_momentum=0.9)
