@@ -70,6 +70,7 @@ def test_from_libsvm_rejects_index_zero_by_default(tmp_path):
 
 
 def test_from_pandas_matches_arrays():
+    # non-default index: rows are positions, not index labels
     df = pd.DataFrame(
         {
             "qid": [7, 3, 7],
@@ -77,16 +78,21 @@ def test_from_pandas_matches_arrays():
             "f1": [0.5, 1.5, 2.5],
             "f2": [1.0, 2.0, 3.0],
             "c1": [9.0, 8.0, 7.0],
-        }
+        },
+        index=[10, 11, 12],
     )
-    from_df = from_pandas(df, label="y", qid="qid", features=["f1", "f2"], context=["c1"])
-    X = np.column_stack([df["f1"], df["f2"]])
-    from_arrays = RankingDataset(X, df["y"].to_numpy(), df["qid"].to_numpy(), df[["c1"]].to_numpy())
-    assert len(from_df) == len(from_arrays) == 2
-    assert from_df.num_features == 2 and from_df.num_context_features == 1 and from_df.num_rows == 3
-    for i in range(len(from_df)):
-        for key in ("x", "labels", "rows", "context"):
-            assert torch.equal(from_df[i][key], from_arrays[i][key])
+    ds = from_pandas(df, label="y", qid="qid", features=["f1", "f2"], context=["c1"])
+    assert len(ds) == 2
+    assert ds.num_features == 2 and ds.num_context_features == 1 and ds.num_rows == 3
+    first, second = ds[0], ds[1]  # query 7 first, then query 3
+    assert first["rows"].tolist() == [0, 2]
+    assert first["x"].tolist() == [[0.5, 1.0], [2.5, 3.0]]
+    assert first["labels"].tolist() == [0.0, 2.0]
+    assert first["context"].tolist() == [[9.0], [7.0]]
+    assert second["rows"].tolist() == [1]
+    assert second["x"].tolist() == [[1.5, 2.0]]
+    assert second["labels"].tolist() == [1.0]
+    assert second["context"].tolist() == [[8.0]]
 
 
 def test_rejects_nonfinite_features():
@@ -110,3 +116,47 @@ def test_rejects_nonfinite_context():
 def test_rejects_mismatched_lengths():
     with pytest.raises(ValueError):
         RankingDataset(np.zeros((3, 1)), np.array([1, 0]), np.array([1, 1, 1]))
+
+
+@pytest.mark.parametrize("bad", [np.nan, np.inf, -1.0, 1e40])  # 1e40 overflows float32 to inf
+def test_rejects_invalid_labels(bad):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(ValueError, match="labels.*row 1"):
+            RankingDataset(np.zeros((3, 1)), np.array([0.0, bad, 1.0]), np.array([1, 1, 1]))
+
+
+def test_rejects_missing_qid():
+    with pytest.raises(ValueError, match="qid.*row 1"):
+        RankingDataset(np.zeros((2, 1)), np.array([1, 0]), np.array([1.0, np.nan]))
+    with pytest.raises(ValueError, match="qid.*row 1"):
+        RankingDataset(np.zeros((2, 1)), np.array([1, 0]), np.array([1, None], dtype=object))
+
+
+def test_rejects_wrong_dimensions():
+    y, qid = np.array([1, 0]), np.array([1, 1])
+    with pytest.raises(ValueError, match="X must be 2-D, got shape"):
+        RankingDataset(np.zeros(2), y, qid)
+    with pytest.raises(ValueError, match="context must be 2-D, got shape"):
+        RankingDataset(np.zeros((2, 1)), y, qid, context=np.zeros(2))
+    with pytest.raises(ValueError, match="y must be 1-D, got shape"):
+        RankingDataset(np.zeros((2, 1)), np.zeros((2, 1)), qid)
+    with pytest.raises(ValueError, match="qid must be 1-D, got shape"):
+        RankingDataset(np.zeros((2, 1)), y, np.zeros((2, 1)))
+
+
+@pytest.mark.parametrize("bad", ["f", "c"])  # overflow in a feature column, then in a context column
+def test_from_pandas_overflow_has_no_warning(bad):
+    df = pd.DataFrame({"qid": [1, 1], "y": [0, 1], "f": [0.0, 1.0], "c": [0.0, 1.0]})
+    df.loc[1, bad] = 1e300
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(ValueError):
+            from_pandas(df, label="y", qid="qid", features=["f"], context=["c"])
+
+
+def test_from_libsvm_without_qid(tmp_path):
+    path = tmp_path / "noqid.txt"
+    path.write_text("1 1:0.5\n0 1:1.0\n")
+    with pytest.raises(ValueError, match="qid"):
+        from_libsvm(path)
