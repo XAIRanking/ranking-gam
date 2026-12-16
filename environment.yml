@@ -9,4 +9,4 @@ dependencies:
   - nbclient
   - ipykernel
   - pip:
-      - -e ".[explain,test,benchmark]"
+      - -e ".[explain,benchmark]"

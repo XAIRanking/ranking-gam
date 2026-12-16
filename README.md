@@ -19,7 +19,6 @@ Or with pip, in any Python 3.12+ environment:
 ```bash
 pip install -e .              # torch, numpy, pandas, scikit-learn, matplotlib
 pip install -e ".[explain]"   # adds interpret-core, for explain_global and explain_local
-pip install -e ".[test]"      # adds pytest
 ```
 
 ## Quick start
@@ -186,21 +185,15 @@ show(model.explain_local(test.X[:5], train.X, y=test.y[:5]))     # contribution 
 
 ## Verification
 
-Test suite, in the `ranking_gam_pt` conda environment: `pytest -q -W error` gives `287 passed, 2 skipped`.
-The 2 skipped tests are CUDA tests, skipped because this machine has no GPU.
+Equivalence with v0.3.1. The reference values come from the original `GAMRankingNetwork`, run in TensorFlow 2.3.0 with
+tensorflow-ranking 0.3.1. Outputs, losses, gradients, metrics, batch-norm statistics and training losses were compared
+with these values. Tolerances are `|a - e| <= atol + rtol * |e|`.
 
-Equivalence with v0.3.1. The reference values come from `tests/legacy_tf_runner.py`, which runs the original
-`GAMRankingNetwork` in TensorFlow 2.3.0 with tensorflow-ranking 0.3.1 (see Reference environment). The tests compare
-outputs, losses, gradients, metrics, batch-norm statistics and training losses with these values. Tolerances are
-`|a - e| <= atol + rtol * |e|`.
-
-Error table, from `tests/equivalence_errors.csv` after a full run (one row per test array, grouped here).
-Columns:
+Error table (one row per test array, grouped here). Columns:
 
 - Max abs: largest `|a - e|`.
-- Max rel: largest `|a - e| / max(|e|, atol)`, as written to the CSV. It is large where `e` is near zero.
-- Max share: largest `|a - e| / (atol + rtol * |e|)`, element by element. A share below 1 passes. This
-  column is not in the CSV. It was computed by re-running a copy of the test module kept outside the repository.
+- Max rel: largest `|a - e| / max(|e|, atol)`. It is large where `e` is near zero.
+- Max share: largest `|a - e| / (atol + rtol * |e|)`, element by element. A share below 1 passes.
 
 | Group | Tolerance (rtol, atol) | float64 max abs | float64 max rel | float64 max share | float32 max abs | float32 max rel | float32 max share |
 |---|---|---|---|---|---|---|---|
@@ -222,7 +215,7 @@ Notes on the table:
   0.026 (approx-NDCG gradient of `item_tower.linears.0.weight`, `alt` case). Both are inside the tolerance.
 - Batch-norm statistics are checked after one training step. The training losses use 5 AdaGrad steps (default
   setup) and 100 steps (stable setup, softmax loss, rate 0.005).
-- Shape grids include the `shape_function` checks of the interpretability module.
+- Shape grids include checks of `shape_function` of the interpretability module.
 
 10-seed NDCG@5 on held-out data, default setup (approx-NDCG, AdaGrad rate 0.05, 100 steps, dropout 0). Both
 implementations start from the same TF initial weights and see the same 100 batches of 16 lists of 20 documents.
@@ -238,7 +231,7 @@ PyTorch versions of the same model differed by more than 1e-3, often within 10 t
 10 seeds). Per-seed values differ by
 up to about 0.02 between the two implementations, so only the means and spreads are reported.
 
-The 10-seed comparison runs a plain training loop in the tests, not the public `fit`.
+The 10-seed comparison runs a plain training loop, not the public `fit`.
 
 Not verified:
 
@@ -246,7 +239,7 @@ Not verified:
 - Dropout above 0 against TensorFlow, step by step. The random streams differ, so it is compared only through the
   final metrics (see Comparison on MSLR-WEB10K).
 - Long training runs step by step against TensorFlow (see the 10-seed table).
-- Interactions. v0.3.1 has no counterpart, so they are tested on their own, not against a reference.
+- Interactions. v0.3.1 has no counterpart, so there is no reference to compare them with.
 
 ## Comparison on MSLR-WEB10K
 
@@ -262,48 +255,19 @@ batch-norm momentum 0.999, approx-NDCG, AdaGrad rate 0.05). The models after the
 
 Three seeds each; the largest difference for a single seed is 0.0018. Queries without a relevant document score 0.
 The TensorFlow side uses the original network, loss and optimizer in a plain training loop, not the original Estimator
-pipeline, and lists longer than 100 are randomly sampled. Reproduce it with `tests/web10k_compare.py` (see its
-docstring).
-
-## Benchmark
-
-`tests/benchmark.py` compares the vectorized item towers with a looped version. The looped version has one
-single-group tower per feature and lives only in the benchmark file. Run it with `python tests/benchmark.py`.
-Defaults: 136 features, 32 lists of 100 documents, hidden sizes 16 and 8, batch norm on, 20 timed runs after 3
-warm-ups, dropout 0, training mode, CPU.
-
-Output of the run reported here (macOS 27.2.1, arm64, Python 3.12.16, torch 2.15.0, 4 threads from
-`torch.get_num_threads()`, CPU):
-
-| Variant | Forward (ms) | Backward (ms) | Peak memory (MB) | Peak minus baseline (MB) |
-|---|---:|---:|---:|---:|
-| Looped | 74.35 | 138.52 | 462.5 | 157.7 |
-| Vectorized | 19.64 | 51.26 | 555.4 | 254.7 |
-
-Looped / vectorized: forward 3.79x, backward 2.70x, peak 0.83x, peak minus baseline 0.62x.
-
-How the table was measured:
-
-- Times are medians of 20 runs after 3 warm-ups. Forward and backward are timed separately, in training mode, with dropout 0.
-- Before timing, both towers must give outputs equal within 1e-5 in evaluation mode. This run had a maximum difference of 0.
-- Peak memory comes from a fresh process per variant that runs one forward and one backward pass. The column "Peak memory" is
-  `ru_maxrss` (the process high-water mark, including Python and torch). The last column subtracts the value measured
-  just before the first forward pass. If the pass stays below an earlier peak, that difference is 0.
-- The run shared the machine with an unrelated process (`python -m benchmark.run --hours 2`) that used about 3 CPU cores
-  while the benchmark ran. Rerun `python tests/benchmark.py` on an idle machine before quoting these times.
+pipeline, and lists longer than 100 are randomly sampled.
 
 ## Benchmark on LTR datasets
 
-[`ltr_benchmark/`](ltr_benchmark/run.py) runs a hyperparameter search of RankingGAM (Optuna, TPE) on MQ2007, MQ2008,
+[`benchmark`](benchmark/run.py) runs a hyperparameter search of RankingGAM (Optuna, TPE) on MQ2007, MQ2008,
 MSLR-WEB10K and Yahoo, with the same metrics and CSV layout as the ILMART benchmark: NDCG@5/10/15, MRR and RBP@10
 (p=0.8, labels divided by the maximum label) on train, valid and test for **every** trial. Trials are ranked by valid
 NDCG@10.
 
 ```bash
-pip install -e ".[benchmark,test]"
-python -m pytest ltr_benchmark/tests                              # tests
-python -m ltr_benchmark.check_steps                               # are MAX_STEPS training steps enough?
-caffeinate -i python -m ltr_benchmark.run --hours 2 --device gpu  # all datasets, 2 hours each
+pip install -e ".[benchmark]"
+python -m benchmark.check_steps                               # are MAX_STEPS training steps enough?
+caffeinate -i python -m benchmark.run --hours 2 --device gpu  # all datasets, 2 hours each
 ```
 
 - Data are read from `--data` (default `/Users/jacons/repository/XAIRanking/data/datasets/<dataset>/{train,valid,test}.txt`).
@@ -315,43 +279,4 @@ caffeinate -i python -m ltr_benchmark.run --hours 2 --device gpu  # all datasets
   steps per trial (early stopping on valid NDCG@10); batch 32 and lists of 100; no pairwise terms (ILMART uses
   interactions); queries without a relevant document count 1 in NDCG, as in ILMART and unlike `ranking_gam.evaluate`.
 - ILMART was run for 2 hours per dataset on the CPU, this benchmark uses the Apple GPU for the same time.
-- Results are explored in [`ltr_benchmark/plots.ipynb`](ltr_benchmark/plots.ipynb).
-
-## Reference environment
-
-Legacy TensorFlow environment `tfr_legacy` (x86_64 under Rosetta, TensorFlow 2.3.0), used to extract reference
-values from the original source, which is not part of this repository. Get it with
-`git clone --branch v0.3.1 --depth 1 https://github.com/tensorflow/ranking.git` and regenerate the values with
-`conda run -n tfr_legacy python tests/legacy_tf_runner.py --tf-src <that folder> --out tests/data`.
-
-```bash
-CONDA_SUBDIR=osx-64 conda create -n tfr_legacy python=3.8 -y
-conda env config vars set -n tfr_legacy ROSETTA_ADVERTISE_AVX=1 CONDA_SUBDIR=osx-64 PYTHONDONTWRITEBYTECODE=1
-# pip 24.1+ rejects the metadata of tensorflow-serving-api 2.3.0, so pin pip first
-conda run -n tfr_legacy python -m pip install "pip<24.1"
-conda run -n tfr_legacy pip install "tensorflow==2.3.0" "tensorflow-ranking==0.3.1" \
-    "protobuf==3.20.3" "numpy==1.18.5" "tensorflow-serving-api==2.3.0"
-```
-
-Notes: the bare pins (`tensorflow==2.3.0`, `protobuf<3.21`) fail to resolve because pip
-picks `tensorflow-serving-api` 2.5.x; the extra pins above fix it. The commands below run from the folder of the v0.3.1
-source, so that `tensorflow_ranking` resolves to it, not to site-packages.
-
-Installed: tensorflow 2.3.0, numpy 1.18.5, protobuf 3.20.3, tensorflow-serving-api 2.3.0.
-
-Import check (from the v0.3.1 folder):
-`conda run -n tfr_legacy python -c "import platform, tensorflow as tf, tensorflow_ranking as tfr; print(platform.machine(), tf.__version__, tfr.__file__)"`
-prints `x86_64 2.3.0 <that folder>/tensorflow_ranking/__init__.py`.
-`ROSETTA_ADVERTISE_AVX=1` is visible inside the Python process.
-
-v0.3.1 own tests (from that folder, `conda run -n tfr_legacy python -m <module>`):
-
-| Module | Result |
-|---|---|
-| `tensorflow_ranking.python.utils_test` | Ran 22, OK (skipped=1) |
-| `tensorflow_ranking.python.keras.losses_test` | Ran 42, OK (skipped=2) |
-| `tensorflow_ranking.python.keras.metrics_test` | Ran 25, OK (skipped=2) |
-| `tensorflow_ranking.python.keras.network_test` | Ran 6, OK (skipped=2) |
-| `tensorflow_ranking.python.keras.canned.gam_test` | Ran 9, OK (skipped=1) |
-
-The skips are the `test_session` placeholder ("Not a test.").
+- Results are explored in [`benchmark/plots.ipynb`](benchmark/plots.ipynb).
