@@ -243,9 +243,27 @@ The 10-seed comparison runs a plain training loop in the tests, not the public `
 Not verified:
 
 - CUDA. The code paths exist, but no GPU was available.
-- Dropout above 0 against TensorFlow. The random streams differ, so only dropout 0 is compared.
+- Dropout above 0 against TensorFlow, step by step. The random streams differ, so it is compared only through the
+  final metrics (see Comparison on MSLR-WEB10K).
 - Long training runs step by step against TensorFlow (see the 10-seed table).
 - Interactions. v0.3.1 has no counterpart, so they are tested on their own, not against a reference.
+
+## Comparison on MSLR-WEB10K
+
+The original v0.3.1 network and this port, trained on MSLR-WEB10K (one split: 6000 train and 2000 test queries).
+Both start from the same TensorFlow initial weights and see the same 15,000 batches of 32 lists of 100 documents,
+with `sign(x) * log1p(|x|)` features and the settings of the v0.3.1 GAM example (hidden sizes 16 and 8, dropout 0.5,
+batch-norm momentum 0.999, approx-NDCG, AdaGrad rate 0.05). The models after the last step are scored on test.
+
+| Metric | TF-Ranking v0.3.1, mean (std) | This package, mean (std) | Difference of means |
+|---|---|---|---|
+| NDCG@5 | 0.3943 (0.0017) | 0.3937 (0.0021) | 0.0006 |
+| NDCG@10 | 0.4128 (0.0009) | 0.4126 (0.0024) | 0.0003 |
+
+Three seeds each; the largest difference for a single seed is 0.0018. Queries without a relevant document score 0.
+The TensorFlow side uses the original network, loss and optimizer in a plain training loop, not the original Estimator
+pipeline, and lists longer than 100 are randomly sampled. Reproduce it with `tests/web10k_compare.py` (see its
+docstring).
 
 ## Benchmark
 
