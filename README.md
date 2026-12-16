@@ -28,6 +28,7 @@ pip install -e ".[test]"      # adds pytest
 and explains it. No downloads are needed:
 
 ```bash
+pip install jupyter    # only after a pip install: environment.yml already includes it
 jupyter notebook example/ranking_gam_example.ipynb
 ```
 
@@ -185,7 +186,7 @@ show(model.explain_local(test.X[:5], train.X, y=test.y[:5]))     # contribution 
 
 ## Verification
 
-Test suite, in the `ranking_gam_pt` conda environment: `pytest -q -W error` gives `286 passed, 2 skipped`.
+Test suite, in the `ranking_gam_pt` conda environment: `pytest -q -W error` gives `287 passed, 2 skipped`.
 The 2 skipped tests are CUDA tests, skipped because this machine has no GPU.
 
 Equivalence with v0.3.1. The reference values come from `tests/legacy_tf_runner.py`, which runs the original

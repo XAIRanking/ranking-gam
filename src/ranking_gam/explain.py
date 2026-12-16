@@ -11,8 +11,7 @@ import torch
 from interpret.glassbox._ebm._ebm import EBMExplanation
 from interpret.utils._explanation import gen_global_selector, gen_local_selector, gen_perf_dicts
 
-from .interpretability import (_inference, _tensor, get_context_weights, make_grid, pair_shape_function,
-                               shape_function)
+from .interpretability import _inference, _tensor, get_context_weights, pair_shape_function, shape_function
 
 _GRID, _PAIR_GRID, _DENSITY_BINS = 101, 33, 30  # bin edges per curve, per heatmap axis, density histogram
 _CHUNK = 1 << 17  # tower inputs per pass
@@ -64,11 +63,17 @@ def _terms(model, feature_names):
     return names, ["continuous"] * model.num_features + ["interaction"] * len(model.pairs)
 
 
-def _edges(values: np.ndarray, n: int) -> np.ndarray:
-    edges = make_grid(values, n)
-    if len(edges) < 2:  # constant feature
-        edges = np.array([edges[0] - 0.5, edges[0] + 0.5])
-    return edges
+def _bins(values: np.ndarray, n: int) -> tuple[np.ndarray, np.ndarray]:
+    """(edges, points): the curve is evaluated at values of the data, and the edges lie halfway between them.
+
+    At most n points: every distinct value if there are at most n, else quantiles of the data.
+    """
+    points = np.unique(values)
+    if len(points) > n:
+        points = np.unique(np.quantile(values, np.linspace(0, 1, n), method="nearest"))
+    if len(points) == 1:  # constant feature
+        return np.array([points[0] - 0.5, points[0] + 0.5]), points
+    return np.concatenate([points[:1], (points[:-1] + points[1:]) / 2, points[-1:]]), points
 
 
 def explain_global(model, background, feature_names=None, context_background=None, name=None) -> EBMExplanation:
@@ -88,14 +93,16 @@ def explain_global(model, background, feature_names=None, context_background=Non
 
     specific = []
     for j in range(model.num_features):
-        edges = _edges(background[:, j], _GRID)
-        curve = weights[j] * shape_function(model, j, (edges[:-1] + edges[1:]) / 2) - mean[j]
+        edges, points = _bins(background[:, j], _GRID - 1)
+        # centered so that its mean over the background is 0 (mean[j], without context features)
+        curve = weights[j] * (shape_function(model, j, points) - shape_function(model, j, background[:, j]).mean())
         counts, count_edges = np.histogram(background[:, j].astype(np.float64), bins=_DENSITY_BINS)
         specific.append({"type": "univariate", "names": list(edges), "scores": curve, "upper_bounds": None,
                          "lower_bounds": None, "density": {"names": list(count_edges), "scores": list(counts)}})
     for p, (i, j) in enumerate(model.pairs):
-        ei, ej = _edges(background[:, i], _PAIR_GRID), _edges(background[:, j], _PAIR_GRID)
-        table = pair_shape_function(model, (i, j), (ei[:-1] + ei[1:]) / 2, (ej[:-1] + ej[1:]) / 2)
+        ei, pi = _bins(background[:, i], _PAIR_GRID - 1)
+        ej, pj = _bins(background[:, j], _PAIR_GRID - 1)
+        table = pair_shape_function(model, (i, j), pi, pj)
         specific.append({"type": "interaction", "left_names": list(ei), "right_names": list(ej),
                          "scores": table - mean[model.num_features + p]})
 

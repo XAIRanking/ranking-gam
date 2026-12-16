@@ -3,6 +3,7 @@ import pytest
 import torch
 
 from ranking_gam import RankingGAM
+from ranking_gam.interpretability import shape_function
 
 pytest.importorskip("interpret")
 
@@ -51,3 +52,12 @@ def test_bad_inputs():
         model.explain_global(X, feature_names=["a"])
     with pytest.raises(ValueError, match="context_background is required"):
         RankingGAM(4, 2, context_hidden_dims=(3,)).explain_global(X)
+
+
+def test_global_curve_of_a_discrete_feature_is_evaluated_at_its_values():
+    X = np.random.default_rng(0).integers(0, 2, (50, 2)).astype(np.float32)
+    model = RankingGAM(2, seed=0).eval()
+    data = model.explain_global(X).data(0)
+    f = shape_function(model, 0, [0.0, 1.0])
+    np.testing.assert_allclose(data["names"], [0, 0.5, 1])
+    np.testing.assert_allclose(data["scores"], f - (f[0] + (f[1] - f[0]) * X[:, 0].mean()), atol=1e-6)
