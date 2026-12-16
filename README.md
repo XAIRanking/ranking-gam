@@ -292,6 +292,31 @@ How the table was measured:
 - The run shared the machine with an unrelated process (`python -m benchmark.run --hours 2`) that used about 3 CPU cores
   while the benchmark ran. Rerun `python tests/benchmark.py` on an idle machine before quoting these times.
 
+## Benchmark on LTR datasets
+
+[`ltr_benchmark/`](ltr_benchmark/run.py) runs a hyperparameter search of RankingGAM (Optuna, TPE) on MQ2007, MQ2008,
+MSLR-WEB10K and Yahoo, with the same metrics and CSV layout as the ILMART benchmark: NDCG@5/10/15, MRR and RBP@10
+(p=0.8, labels divided by the maximum label) on train, valid and test for **every** trial. Trials are ranked by valid
+NDCG@10.
+
+```bash
+pip install -e ".[benchmark,test]"
+python -m pytest ltr_benchmark/tests                              # tests
+python -m ltr_benchmark.check_steps                               # are MAX_STEPS training steps enough?
+caffeinate -i python -m ltr_benchmark.run --hours 2 --device gpu  # all datasets, 2 hours each
+```
+
+- Data are read from `--data` (default `/Users/jacons/repository/XAIRanking/data/datasets/<dataset>/{train,valid,test}.txt`).
+- Output in `results/`: `{dataset}_gridsearch.csv` (one row per trial) and `{dataset}.db` (Optuna storage).
+- **Stop and resume:** stop with Ctrl-C and run the same command again. To restart a dataset, delete its `.db` and CSV.
+- **Memory:** the run stops by itself (exit status 3) before the machine swaps: more than 8 GB used by the process,
+  less than 30% of the system memory free, or swap growing. Run the same command again to resume.
+- Choices to report with the results: every feature is transformed with `sign(x) * log1p(|x|)`; at most 3000 training
+  steps per trial (early stopping on valid NDCG@10); batch 32 and lists of 100; no pairwise terms (ILMART uses
+  interactions); queries without a relevant document count 1 in NDCG, as in ILMART and unlike `ranking_gam.evaluate`.
+- ILMART was run for 2 hours per dataset on the CPU, this benchmark uses the Apple GPU for the same time.
+- Results are explored in [`ltr_benchmark/plots.ipynb`](ltr_benchmark/plots.ipynb).
+
 ## Reference environment
 
 Legacy TensorFlow environment `tfr_legacy` (x86_64 under Rosetta, TensorFlow 2.3.0), used to extract reference

@@ -13,6 +13,10 @@ dependencies = ["torch", "numpy", "pandas", "scikit-learn", "matplotlib"]
 # not "interpret". Bounded because an internal class (EBMExplanation) is used
 explain = ["interpret-core[plotly,dash,notebook]>=0.7.8,<0.8"]
 test = ["pytest"]
+benchmark = ["optuna"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]  # the benchmark tests are run by path: pytest ltr_benchmark/tests
 
 [tool.setuptools.packages.find]
 where = ["src"]
