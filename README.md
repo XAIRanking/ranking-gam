@@ -7,11 +7,28 @@ terms are an extension of this package, not part of v0.3.1.
 
 ## Install
 
-Python 3.12 or later. From this folder:
+With conda, from the root of this repository:
 
 ```bash
-pip install -e .            # torch, numpy, pandas, scikit-learn, matplotlib
-pip install -e ".[test]"    # adds pytest
+conda env create -f environment.yml    # creates the environment "ranking_gam" (Python 3.12) and installs the package
+conda activate ranking_gam
+```
+
+Or with pip, in any Python 3.12+ environment:
+
+```bash
+pip install -e .              # torch, numpy, pandas, scikit-learn, matplotlib
+pip install -e ".[explain]"   # adds interpret-core, for explain_global and explain_local
+pip install -e ".[test]"      # adds pytest
+```
+
+## Quick start
+
+[`example/ranking_gam_example.ipynb`](example/ranking_gam_example.ipynb) builds a synthetic dataset, trains a model
+and explains it. No downloads are needed:
+
+```bash
+jupyter notebook example/ranking_gam_example.ipynb
 ```
 
 ## Example
@@ -124,6 +141,26 @@ assert np.array_equal(predict(reloaded, test), scores)  # same scores as the fit
   Loading raises an error when the saved pairs differ from the model's pairs. Other arguments, for example
   `activation`, are not checked.
 
+## Explanations
+
+`explain_global` and `explain_local` follow the interface of the
+[EBM of InterpretML](https://interpret.ml/docs/index.html), which also draws the plots. They need the `explain` extra.
+
+```python
+from interpret import show
+
+show(model.explain_global(train.X))                              # importances, curve of each feature and pair
+show(model.explain_local(test.X[:5], train.X, y=test.y[:5]))     # contribution of each term to each score
+```
+
+- A term is a feature (weighted by its context weight, if any) or a pair.
+- The second argument of `explain_local`, and the first of `explain_global`, is the `background`: 0 is its average
+  document and the intercept is its mean score. For each document, contributions and intercept add up to the score.
+- With context features, pass `context_background` (and `context` for `explain_local`). The global curves are then
+  drawn with the mean context weight of the background.
+- `feature_names` sets the names to show, one per feature.
+- `y` is only displayed. `show` also lists its difference from the score (`Resid`), which has no meaning for a ranker.
+
 ## Evaluation and fair comparison
 
 - `predict(model, dataset)` scores the full lists in evaluation mode and returns one float32 score per input row.
@@ -148,7 +185,7 @@ assert np.array_equal(predict(reloaded, test), scores)  # same scores as the fit
 
 ## Verification
 
-Test suite, in the `ranking_gam_pt` conda environment: `pytest -q -W error` gives `281 passed, 2 skipped`.
+Test suite, in the `ranking_gam_pt` conda environment: `pytest -q -W error` gives `286 passed, 2 skipped`.
 The 2 skipped tests are CUDA tests, skipped because this machine has no GPU.
 
 Equivalence with v0.3.1. The reference values come from `tests/legacy_tf_runner.py`, which runs the original
@@ -238,8 +275,10 @@ How the table was measured:
 
 ## Reference environment
 
-Legacy TensorFlow environment `tfr_legacy` (x86_64 under Rosetta, TensorFlow 2.3.0),
-used to extract reference values from the original v0.3.1 source in `..`.
+Legacy TensorFlow environment `tfr_legacy` (x86_64 under Rosetta, TensorFlow 2.3.0), used to extract reference
+values from the original source, which is not part of this repository. Get it with
+`git clone --branch v0.3.1 --depth 1 https://github.com/tensorflow/ranking.git` and regenerate the values with
+`conda run -n tfr_legacy python tests/legacy_tf_runner.py --tf-src <that folder> --out tests/data`.
 
 ```bash
 CONDA_SUBDIR=osx-64 conda create -n tfr_legacy python=3.8 -y
@@ -251,17 +290,17 @@ conda run -n tfr_legacy pip install "tensorflow==2.3.0" "tensorflow-ranking==0.3
 ```
 
 Notes: the bare pins (`tensorflow==2.3.0`, `protobuf<3.21`) fail to resolve because pip
-picks `tensorflow-serving-api` 2.5.x; the extra pins above fix it. Run everything from the
-parent folder `..` so that `tensorflow_ranking` resolves to the local source, not site-packages.
+picks `tensorflow-serving-api` 2.5.x; the extra pins above fix it. The commands below run from the folder of the v0.3.1
+source, so that `tensorflow_ranking` resolves to it, not to site-packages.
 
 Installed: tensorflow 2.3.0, numpy 1.18.5, protobuf 3.20.3, tensorflow-serving-api 2.3.0.
 
-Import check (from `..`):
+Import check (from the v0.3.1 folder):
 `conda run -n tfr_legacy python -c "import platform, tensorflow as tf, tensorflow_ranking as tfr; print(platform.machine(), tf.__version__, tfr.__file__)"`
-prints `x86_64 2.3.0 .../ranking-0.3.1/tensorflow_ranking/__init__.py`.
+prints `x86_64 2.3.0 <that folder>/tensorflow_ranking/__init__.py`.
 `ROSETTA_ADVERTISE_AVX=1` is visible inside the Python process.
 
-v0.3.1 own tests (from `..`, `conda run -n tfr_legacy python -m <module>`):
+v0.3.1 own tests (from that folder, `conda run -n tfr_legacy python -m <module>`):
 
 | Module | Result |
 |---|---|

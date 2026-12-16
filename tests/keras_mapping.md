@@ -1,6 +1,6 @@
 # Keras to PyTorch mapping (TF-Ranking v0.3.1, TensorFlow 2.3.0)
 
-Source paths are relative to the parent folder (`tensorflow_ranking/python/...`) unless marked `TF`
+Source paths are relative to the v0.3.1 source folder (`tensorflow_ranking/python/...`) unless marked `TF`
 (`<site-packages>/tensorflow/python/...` of the `tfr_legacy` environment).
 
 ## Contradictions with the spec

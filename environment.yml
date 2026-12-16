@@ -1,0 +1,12 @@
+name: ranking_gam
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - pip
+  # Jupyter notebooks
+  - jupyter
+  - nbclient
+  - ipykernel
+  - pip:
+      - -e ".[explain,test]"

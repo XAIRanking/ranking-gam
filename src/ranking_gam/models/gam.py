@@ -60,6 +60,17 @@ class RankingGAM(nn.Module):
                                  f"this model has pairs {self.pairs}")
         super()._load_from_state_dict(state_dict, prefix, *args, **kwargs)
 
+    def explain_global(self, background, feature_names=None, context_background=None, name=None):
+        """InterpretML explanation of the whole model. See ranking_gam.explain.explain_global."""
+        from ..explain import explain_global  # interpret-core is optional
+        return explain_global(self, background, feature_names, context_background, name)
+
+    def explain_local(self, X, background, y=None, feature_names=None, context=None, context_background=None,
+                      name=None):
+        """InterpretML explanation of the score of each row of X. See ranking_gam.explain.explain_local."""
+        from ..explain import explain_local  # interpret-core is optional
+        return explain_local(self, X, background, y, feature_names, context, context_background, name)
+
     def context_weights(self, context: Tensor) -> Tensor:
         """[N, K] -> [N, D]: softmax over features per context tower, summed over contexts (adds up to K)."""
         return torch.softmax(self.context_tower(context.unsqueeze(-1)), -1).sum(1)

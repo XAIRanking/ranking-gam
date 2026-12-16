@@ -1,15 +1,17 @@
 """Runs the ORIGINAL TF-Ranking v0.3.1 GAM and stores reference values as .npz files.
 
-Run from the parent folder, in the legacy environment:
-    conda run -n tfr_legacy python ranking_gam/tests/legacy_tf_runner.py --out ranking_gam/tests/data
-Weight keys follow the PyTorch state_dict names (see docs/keras_mapping.md).
+--tf-src is a checkout of tensorflow/ranking at tag v0.3.1:
+    conda run -n tfr_legacy python tests/legacy_tf_runner.py --tf-src <folder> --out tests/data
+Weight keys follow the PyTorch state_dict names (see tests/keras_mapping.md).
 """
 import argparse
 import os
 import sys
 
 sys.dont_write_bytecode = True  # the reference source must stay free of __pycache__
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_early = argparse.ArgumentParser(add_help=False)  # the source must be on sys.path before the imports below
+_early.add_argument("--tf-src", required=True)
+ROOT = os.path.abspath(_early.parse_known_args()[0].tf_src)
 sys.path.insert(0, ROOT)  # sys.path[0] is tests/, so put the local source first
 
 import numpy as np  # noqa: E402
@@ -451,6 +453,7 @@ def save(path, arrays):
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--tf-src", required=True)
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
     os.makedirs(args.out, exist_ok=True)
