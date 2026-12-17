@@ -67,7 +67,8 @@ def export_csv(study: optuna.Study, key: str, path: Path, seed: int) -> None:
 def run_dataset(key: str, splits: tuple[RankingDataset, RankingDataset, RankingDataset], results_dir: Path,
                 hours: float, device: str, seed: int, max_trials: int | None = None) -> None:
     """
-    Search until `hours` of cumulative time are spent (across restarts), or `max_trials` more trials are done.
+    Search until `hours` of cumulative time are spent (across restarts), or the study holds `max_trials` COMPLETE trials
+    (counted over the whole study, so a resumed run does not get a new allowance).
     The CSV is always (re)written. The dataset is marked done only when the budget is spent. KeyboardInterrupt
     propagates: nothing is exported and the next call continues.
     """
@@ -102,15 +103,21 @@ def run_dataset(key: str, splits: tuple[RankingDataset, RankingDataset, RankingD
             trial.set_user_attr(name, value)
         return result["valid_ndcg10"]
 
-    if not study.user_attrs.get("done") and budget - elapsed > 0:
+    def n_complete() -> int:
+        return sum(t.state == optuna.trial.TrialState.COMPLETE for t in study.trials)
+
+    if (not study.user_attrs.get("done") and budget - elapsed > 0
+            and (max_trials is None or n_complete() < max_trials)):
         start = time.perf_counter()
 
         def after_trial(study: optuna.Study, trial: optuna.trial.FrozenTrial) -> None:
             study.set_user_attr("elapsed", elapsed + time.perf_counter() - start)
             log.info("%s trial %d %s valid_ndcg10=%s elapsed=%.0fs/%.0fs", key, trial.number, trial.state.name,
                      trial.value, study.user_attrs["elapsed"], budget)
+            if max_trials is not None and n_complete() >= max_trials:
+                study.stop()
 
-        study.optimize(objective, timeout=budget - elapsed, n_trials=max_trials, callbacks=[after_trial],
+        study.optimize(objective, timeout=budget - elapsed, callbacks=[after_trial],
                        catch=(Exception,))
         elapsed = study.user_attrs.get("elapsed", elapsed)
     if max_trials is None or budget - elapsed <= 0:
@@ -123,7 +130,7 @@ def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[1], formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--datasets", nargs="+", choices=list(DATASETS), default=list(DATASETS))
     ap.add_argument("--hours", type=float, default=2.0, help="time budget of each dataset (default 2)")
-    ap.add_argument("--max-trials", type=int, default=None, help="stop each dataset after this many more trials")
+    ap.add_argument("--max-trials", type=int, default=None, help="stop each dataset once its study has this many COMPLETE trials (counting those of earlier runs)")
     ap.add_argument("--device", default="gpu", help="cpu, gpu (CUDA or Apple), cuda or cuda:N (default gpu)")
     ap.add_argument("--data", type=Path, default=DEFAULT_DATA)
     ap.add_argument("--results", type=Path, default=Path("results"))
