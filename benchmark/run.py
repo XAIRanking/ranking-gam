@@ -96,7 +96,7 @@ def run_dataset(key: str, splits: tuple[RankingDataset, RankingDataset, RankingD
         finally:
             if device == "mps":  # so that the memory guard sees the live trial, not the cache of the earlier ones
                 torch.mps.empty_cache()
-            elif device == "cuda":
+            elif device.startswith("cuda"):
                 torch.cuda.empty_cache()
         for name, value in result.items():
             trial.set_user_attr(name, value)
@@ -124,7 +124,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--datasets", nargs="+", choices=list(DATASETS), default=list(DATASETS))
     ap.add_argument("--hours", type=float, default=2.0, help="time budget of each dataset (default 2)")
     ap.add_argument("--max-trials", type=int, default=None, help="stop each dataset after this many more trials")
-    ap.add_argument("--device", choices=["gpu", "cpu"], default="gpu")
+    ap.add_argument("--device", default="gpu", help="cpu, gpu (CUDA or Apple), cuda or cuda:N (default gpu)")
     ap.add_argument("--data", type=Path, default=DEFAULT_DATA)
     ap.add_argument("--results", type=Path, default=Path("results"))
     ap.add_argument("--seed", type=int, default=0)

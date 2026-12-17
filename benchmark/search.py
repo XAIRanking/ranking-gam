@@ -38,9 +38,22 @@ def sample(trial: optuna.Trial, n_features: int) -> dict[str, Any]:
 
 
 def check_device(device: str) -> str:
-    """'gpu' -> 'cuda' (NVIDIA) or 'mps' (Apple); raise RuntimeError instead of silently training on the CPU."""
+    """
+    'cpu'; 'gpu' -> 'cuda' (NVIDIA) or 'mps' (Apple); 'cuda' or 'cuda:N' for a specific NVIDIA GPU.
+    Raise instead of silently training on the CPU.
+    """
     if device == "cpu":
         return "cpu"
+    if device.startswith("cuda"):
+        try:
+            index = torch.device(device).index
+        except RuntimeError:
+            raise ValueError(f"Invalid device {device!r}; use cpu, gpu, cuda or cuda:N") from None
+        if not torch.cuda.is_available() or (index is not None and index >= torch.cuda.device_count()):
+            raise RuntimeError(f"Requested {device} but PyTorch sees {torch.cuda.device_count()} CUDA device(s)")
+        return device
+    if device != "gpu":
+        raise ValueError(f"Invalid device {device!r}; use cpu, gpu, cuda or cuda:N")
     if torch.cuda.is_available():
         return "cuda"
     if torch.backends.mps.is_available():

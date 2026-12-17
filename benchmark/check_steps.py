@@ -26,7 +26,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[1])
     ap.add_argument("--datasets", nargs="+", choices=list(run.DATASETS), default=["mq2007", "web10k"])
     ap.add_argument("--steps", type=int, default=10000)
-    ap.add_argument("--device", choices=["gpu", "cpu"], default="gpu")
+    ap.add_argument("--device", default="gpu", help="cpu, gpu (CUDA or Apple), cuda or cuda:N (default gpu)")
     ap.add_argument("--data", type=Path, default=run.DEFAULT_DATA)
     ap.add_argument("--results", type=Path, default=Path("results"))
     args = ap.parse_args()

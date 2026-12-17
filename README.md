@@ -269,6 +269,7 @@ pip install -e ".[benchmark]"
 python -m benchmark.check_steps                               # are MAX_STEPS training steps enough?
 python -m benchmark.run --hours 2 --device gpu  # all datasets, 2 hours each (CUDA or Apple GPU); prefix with caffeinate -i on macOS
 python -m benchmark.run --max-trials 200 --hours 2   # also stop each dataset after 200 more trials
+python -m benchmark.run --device cuda:0              # a specific NVIDIA GPU
 ```
 
 - Data are read from `--data` (default `/Users/jacons/repository/XAIRanking/data/datasets/<dataset>/{train,valid,test}.txt`).
