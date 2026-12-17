@@ -121,6 +121,7 @@ def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[1], formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--datasets", nargs="+", choices=list(DATASETS), default=list(DATASETS))
     ap.add_argument("--hours", type=float, default=2.0, help="time budget of each dataset (default 2)")
+    ap.add_argument("--max-trials", type=int, default=None, help="stop each dataset after this many more trials")
     ap.add_argument("--device", choices=["gpu", "cpu"], default="gpu")
     ap.add_argument("--data", type=Path, default=DEFAULT_DATA)
     ap.add_argument("--results", type=Path, default=Path("results"))
@@ -132,7 +133,8 @@ def main(argv: list[str] | None = None) -> None:
     guard.start()
     try:
         for key in args.datasets:
-            run_dataset(key, load_splits(args.data, DATASETS[key]), args.results, args.hours, device, args.seed)
+            run_dataset(key, load_splits(args.data, DATASETS[key]), args.results, args.hours, device, args.seed,
+                        args.max_trials)
     except KeyboardInterrupt:
         log.warning("Interrupted: run the same command to resume.")
         sys.exit(130)

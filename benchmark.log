@@ -1,0 +1,31 @@
+2026-12-17 09:39:25,282 mq2007 trial 0 start {'hidden_dims': '16-8', 'learning_rate': 0.05, 'dropout': 0.5, 'batch_norm_momentum': 0.99, 'loss': 'approx_ndcg'}
+2026-12-17 09:40:59,334 mq2007 trial 0 COMPLETE valid_ndcg10=0.5702571272850037 elapsed=94s/7200s
+2026-12-17 09:40:59,342 mq2007 trial 1 start {'hidden_dims': '32-16', 'learning_rate': 0.06380556092044458, 'dropout': 0.21182739966945235, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
+2026-12-17 09:42:46,451 mq2007 trial 1 COMPLETE valid_ndcg10=0.5955920219421387 elapsed=201s/7200s
+2026-12-17 09:42:46,459 mq2007 trial 2 start {'hidden_dims': '64-32', 'learning_rate': 0.012732945242475176, 'dropout': 0.043564649850770354, 'batch_norm_momentum': 0.99, 'loss': 'pairwise_logistic'}
+2026-12-17 09:45:11,508 mq2007 trial 2 COMPLETE valid_ndcg10=0.5829963684082031 elapsed=346s/7200s
+2026-12-17 09:45:11,515 mq2007 trial 3 start {'hidden_dims': '32-16', 'learning_rate': 0.088153780513692, 'dropout': 0.0716766437045232, 'batch_norm_momentum': 0.9, 'loss': 'pairwise_logistic'}
+2026-12-17 09:46:57,890 mq2007 trial 3 COMPLETE valid_ndcg10=0.5926771759986877 elapsed=453s/7200s
+2026-12-17 09:46:57,896 mq2007 trial 4 start {'hidden_dims': '64-32', 'learning_rate': 0.0801935800522185, 'dropout': 0.30846699843737846, 'batch_norm_momentum': 0.9, 'loss': 'pairwise_logistic'}
+2026-12-17 09:49:38,435 mq2007 trial 4 COMPLETE valid_ndcg10=0.5923256278038025 elapsed=613s/7200s
+2026-12-17 09:49:38,441 mq2007 trial 5 start {'hidden_dims': '32-16', 'learning_rate': 0.015503857733727292, 'dropout': 0.15771417546209193, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+[W 2026-12-17 09:50:51,238] Trial 5 failed with parameters: {'hidden_dims': '32-16', 'learning_rate': 0.015503857733727292, 'dropout': 0.15771417546209193, 'batch_norm_momentum': 0.99, 'loss': 'softmax'} because of the following error: KeyboardInterrupt().
+Traceback (most recent call last):
+  File "/opt/anaconda3/envs/ranking-gam/lib/python3.12/site-packages/optuna/study/_optimize.py", line 210, in _run_trial
+    value_or_values = func(trial)
+                      ^^^^^^^^^^^
+  File "/Users/jacons/repository/XAIRanking/ranking-gam/benchmark/run.py", line 91, in objective
+    result = search.train_and_eval(params, train, valid, test, max_label, device, seed)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/jacons/repository/XAIRanking/ranking-gam/benchmark/search.py", line 55, in train_and_eval
+    history = fit(model, train, valid, loss=params["loss"], lr=params["learning_rate"], batch_size=BATCH_SIZE,
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/jacons/repository/XAIRanking/ranking-gam/ranking_gam/train.py", line 123, in fit
+    batch = _to(collate([train[i] for i in ids], list_size, rng), device, dtype)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/jacons/repository/XAIRanking/ranking-gam/ranking_gam/train.py", line 35, in _to
+    return {k: None if v is None else v.to(device, dtype) if v.is_floating_point() else v.to(device)
+                                      ^^^^^^^^^^^^^^^^^^^
+KeyboardInterrupt
+[W 2026-12-17 09:50:51,239] Trial 5 failed with value None.
+2026-12-17 09:50:51,239 Interrupted: run the same command to resume.
