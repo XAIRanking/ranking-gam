@@ -96,6 +96,8 @@ def run_dataset(key: str, splits: tuple[RankingDataset, RankingDataset, RankingD
         finally:
             if device == "mps":  # so that the memory guard sees the live trial, not the cache of the earlier ones
                 torch.mps.empty_cache()
+            elif device == "cuda":
+                torch.cuda.empty_cache()
         for name, value in result.items():
             trial.set_user_attr(name, value)
         return result["valid_ndcg10"]
@@ -130,7 +132,8 @@ def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     optuna.logging.set_verbosity(optuna.logging.WARNING)
     device = search.check_device(args.device)
-    guard.start()
+    if sys.platform == "darwin":  # the watchdog relies on macOS tools
+        guard.start()
     try:
         for key in args.datasets:
             run_dataset(key, load_splits(args.data, DATASETS[key]), args.results, args.hours, device, args.seed,

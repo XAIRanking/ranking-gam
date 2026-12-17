@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import sys
 from pathlib import Path
 
 import pandas as pd
@@ -31,7 +32,8 @@ def main() -> None:
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     device = search.check_device(args.device)
-    guard.start()
+    if sys.platform == "darwin":  # the watchdog relies on macOS tools
+        guard.start()
     args.results.mkdir(parents=True, exist_ok=True)
     evaluate = ranking_gam.train.evaluate
     for key in args.datasets:

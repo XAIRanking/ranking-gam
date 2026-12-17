@@ -267,16 +267,17 @@ NDCG@10.
 ```bash
 pip install -e ".[benchmark]"
 python -m benchmark.check_steps                               # are MAX_STEPS training steps enough?
-caffeinate -i python -m benchmark.run --hours 2 --device gpu  # all datasets, 2 hours each
+python -m benchmark.run --hours 2 --device gpu  # all datasets, 2 hours each (CUDA or Apple GPU); prefix with caffeinate -i on macOS
+python -m benchmark.run --max-trials 200 --hours 2   # also stop each dataset after 200 more trials
 ```
 
 - Data are read from `--data` (default `/Users/jacons/repository/XAIRanking/data/datasets/<dataset>/{train,valid,test}.txt`).
 - Output in `results/`: `{dataset}_gridsearch.csv` (one row per trial) and `{dataset}.db` (Optuna storage).
 - **Stop and resume:** stop with Ctrl-C and run the same command again. To restart a dataset, delete its `.db` and CSV.
-- **Memory:** the run stops by itself (exit status 3) before the machine swaps: more than 8 GB used by the process,
+- **Memory (macOS only):** the run stops by itself (exit status 3) before the machine swaps: more than 8 GB used by the process,
   less than 30% of the system memory free, or swap growing. Run the same command again to resume.
 - Choices to report with the results: every feature is transformed with `sign(x) * log1p(|x|)`; at most 3000 training
   steps per trial (early stopping on valid NDCG@10); batch 32 and lists of 100; no pairwise terms (ILMART uses
   interactions); queries without a relevant document count 1 in NDCG, as in ILMART and unlike `ranking_gam.evaluate`.
-- ILMART was run for 2 hours per dataset on the CPU, this benchmark uses the Apple GPU for the same time.
+- ILMART was run for 2 hours per dataset on the CPU, this benchmark uses a GPU (CUDA or Apple) for the same time.
 - Results are explored in [`benchmark/plots.ipynb`](benchmark/plots.ipynb).

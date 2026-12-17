@@ -38,12 +38,14 @@ def sample(trial: optuna.Trial, n_features: int) -> dict[str, Any]:
 
 
 def check_device(device: str) -> str:
-    """'gpu' -> 'mps' (Apple GPU); raise RuntimeError instead of silently training on the CPU."""
+    """'gpu' -> 'cuda' (NVIDIA) or 'mps' (Apple); raise RuntimeError instead of silently training on the CPU."""
     if device == "cpu":
         return "cpu"
-    if not torch.backends.mps.is_available():
-        raise RuntimeError("Requested the GPU but PyTorch has no MPS device; use --device cpu")
-    return "mps"
+    if torch.cuda.is_available():
+        return "cuda"
+    if torch.backends.mps.is_available():
+        return "mps"
+    raise RuntimeError("Requested the GPU but PyTorch has neither a CUDA nor an MPS device; use --device cpu")
 
 
 def train_and_eval(params: dict[str, Any], train: RankingDataset, valid: RankingDataset, test: RankingDataset,
