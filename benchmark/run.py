@@ -24,7 +24,7 @@ from ranking_gam import RankingDataset
 from . import guard, search
 
 DATASETS = {"mq2007": "MQ2007", "mq2008": "MQ2008", "web10k": "MSLR-WEB10K", "yahoo": "Yahoo"}
-DEFAULT_DATA = Path("/Users/jacons/repository/XAIRanking/data/datasets")
+DEFAULT_DATA = Path(__file__).resolve().parents[2] / "data" / "datasets"
 TRANSFORM = "signlog1p"  # applied to every feature of every split, as the README of ranking_gam recommends
 PARAMS = ["hidden_dims", "learning_rate", "dropout", "batch_norm_momentum", "loss", "batch_size", "list_size",
           "transform"]
