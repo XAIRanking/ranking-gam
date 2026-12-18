@@ -3,7 +3,7 @@ Check before the search: is MAX_STEPS enough? One long training with the default
 
     python -m benchmark.check_steps
 
-The curve is written to results/check_steps_{key}.csv. The valid NDCG@10 printed here is the one of `fit` (queries
+The curve is written to run.RESULTS/check_steps_{key}.csv. The valid NDCG@10 printed here is the one of `fit` (queries
 without relevant documents count 0): it is lower than in the benchmark CSV by a constant, so differences are the same.
 """
 from __future__ import annotations
@@ -28,7 +28,7 @@ def main() -> None:
     ap.add_argument("--steps", type=int, default=10000)
     ap.add_argument("--device", default="gpu", help="cpu, gpu (CUDA or Apple), cuda or cuda:N (default gpu)")
     ap.add_argument("--data", type=Path, default=run.DEFAULT_DATA)
-    ap.add_argument("--results", type=Path, default=Path("results"))
+    ap.add_argument("--results", type=Path, default=run.RESULTS)
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     device = search.check_device(args.device)

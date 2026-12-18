@@ -3,7 +3,7 @@ Hyperparameter search of RankingGAM on the LTR datasets, one resumable Optuna st
 
     python -m benchmark.run --datasets mq2008 yahoo --hours 2 --device gpu
 
-Trials are stored in results/{key}.db; the CSV results/{key}_gridsearch.csv is written when the time budget of the
+Trials are stored in RESULTS/{key}.db (../data/beachmark_results/query-split/ranking-gam); the CSV {key}_gridsearch.csv is written when the time budget of the
 dataset is spent. Run the same command again to resume; delete the .db and the CSV to restart a dataset.
 """
 from __future__ import annotations
@@ -25,6 +25,7 @@ from . import guard, search
 
 DATASETS = {"mq2007": "MQ2007", "mq2008": "MQ2008", "web10k": "MSLR-WEB10K", "yahoo": "Yahoo"}
 DEFAULT_DATA = Path(__file__).resolve().parents[2] / "data" / "datasets"
+RESULTS = Path(__file__).resolve().parents[2] / "data" / "beachmark_results" / "query-split" / "ranking-gam"
 TRANSFORM = "signlog1p"  # applied to every feature of every split, as the README of ranking_gam recommends
 PARAMS = ["hidden_dims", "learning_rate", "dropout", "batch_norm_momentum", "loss", "batch_size", "list_size",
           "transform"]
@@ -133,7 +134,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--max-trials", type=int, default=None, help="stop each dataset once its study has this many COMPLETE trials (counting those of earlier runs)")
     ap.add_argument("--device", default="gpu", help="cpu, gpu (CUDA or Apple), cuda or cuda:N (default gpu)")
     ap.add_argument("--data", type=Path, default=DEFAULT_DATA)
-    ap.add_argument("--results", type=Path, default=Path("results"))
+    ap.add_argument("--results", type=Path, default=RESULTS)
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")

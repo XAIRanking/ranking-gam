@@ -272,8 +272,8 @@ python -m benchmark.run --max-trials 200 --hours 2   # also stop each dataset af
 python -m benchmark.run --device cuda:0              # a specific NVIDIA GPU
 ```
 
-- Data are read from `--data` (default `/Users/jacons/repository/XAIRanking/data/datasets/<dataset>/{train,valid,test}.txt`).
-- Output in `results/`: `{dataset}_gridsearch.csv` (one row per trial) and `{dataset}.db` (Optuna storage).
+- Data are read from `--data` (default `../data/datasets/<dataset>/{train,valid,test}.txt`, next to the repo).
+- Output in `../data/beachmark_results/query-split/ranking-gam/` (`--results` overrides): `{dataset}_gridsearch.csv` (one row per trial) and `{dataset}.db` (Optuna storage).
 - **Stop and resume:** stop with Ctrl-C and run the same command again. To restart a dataset, delete its `.db` and CSV.
 - **Memory (macOS only):** the run stops by itself (exit status 3) before the machine swaps: more than 8 GB used by the process,
   less than 30% of the system memory free, or swap growing. Run the same command again to resume.
