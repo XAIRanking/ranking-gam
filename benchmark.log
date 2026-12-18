@@ -1,31 +1,284 @@
-2026-12-17 09:39:25,282 mq2007 trial 0 start {'hidden_dims': '16-8', 'learning_rate': 0.05, 'dropout': 0.5, 'batch_norm_momentum': 0.99, 'loss': 'approx_ndcg'}
-2026-12-17 09:40:59,334 mq2007 trial 0 COMPLETE valid_ndcg10=0.5702571272850037 elapsed=94s/7200s
-2026-12-17 09:40:59,342 mq2007 trial 1 start {'hidden_dims': '32-16', 'learning_rate': 0.06380556092044458, 'dropout': 0.21182739966945235, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
-2026-12-17 09:42:46,451 mq2007 trial 1 COMPLETE valid_ndcg10=0.5955920219421387 elapsed=201s/7200s
-2026-12-17 09:42:46,459 mq2007 trial 2 start {'hidden_dims': '64-32', 'learning_rate': 0.012732945242475176, 'dropout': 0.043564649850770354, 'batch_norm_momentum': 0.99, 'loss': 'pairwise_logistic'}
-2026-12-17 09:45:11,508 mq2007 trial 2 COMPLETE valid_ndcg10=0.5829963684082031 elapsed=346s/7200s
-2026-12-17 09:45:11,515 mq2007 trial 3 start {'hidden_dims': '32-16', 'learning_rate': 0.088153780513692, 'dropout': 0.0716766437045232, 'batch_norm_momentum': 0.9, 'loss': 'pairwise_logistic'}
-2026-12-17 09:46:57,890 mq2007 trial 3 COMPLETE valid_ndcg10=0.5926771759986877 elapsed=453s/7200s
-2026-12-17 09:46:57,896 mq2007 trial 4 start {'hidden_dims': '64-32', 'learning_rate': 0.0801935800522185, 'dropout': 0.30846699843737846, 'batch_norm_momentum': 0.9, 'loss': 'pairwise_logistic'}
-2026-12-17 09:49:38,435 mq2007 trial 4 COMPLETE valid_ndcg10=0.5923256278038025 elapsed=613s/7200s
-2026-12-17 09:49:38,441 mq2007 trial 5 start {'hidden_dims': '32-16', 'learning_rate': 0.015503857733727292, 'dropout': 0.15771417546209193, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
-[W 2026-12-17 09:50:51,238] Trial 5 failed with parameters: {'hidden_dims': '32-16', 'learning_rate': 0.015503857733727292, 'dropout': 0.15771417546209193, 'batch_norm_momentum': 0.99, 'loss': 'softmax'} because of the following error: KeyboardInterrupt().
-Traceback (most recent call last):
-  File "/opt/anaconda3/envs/ranking-gam/lib/python3.12/site-packages/optuna/study/_optimize.py", line 210, in _run_trial
-    value_or_values = func(trial)
-                      ^^^^^^^^^^^
-  File "/Users/jacons/repository/XAIRanking/ranking-gam/benchmark/run.py", line 91, in objective
-    result = search.train_and_eval(params, train, valid, test, max_label, device, seed)
-             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/Users/jacons/repository/XAIRanking/ranking-gam/benchmark/search.py", line 55, in train_and_eval
-    history = fit(model, train, valid, loss=params["loss"], lr=params["learning_rate"], batch_size=BATCH_SIZE,
-              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/Users/jacons/repository/XAIRanking/ranking-gam/ranking_gam/train.py", line 123, in fit
-    batch = _to(collate([train[i] for i in ids], list_size, rng), device, dtype)
-            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/Users/jacons/repository/XAIRanking/ranking-gam/ranking_gam/train.py", line 35, in _to
-    return {k: None if v is None else v.to(device, dtype) if v.is_floating_point() else v.to(device)
-                                      ^^^^^^^^^^^^^^^^^^^
-KeyboardInterrupt
-[W 2026-12-17 09:50:51,239] Trial 5 failed with value None.
-2026-12-17 09:50:51,239 Interrupted: run the same command to resume.
+2026-12-17 15:07:07,417 mq2007: 204 trials, CSV in results/mq2007_gridsearch.csv
+2026-12-17 15:07:07,963 mq2008: 200 trials, CSV in results/mq2008_gridsearch.csv
+2026-12-17 15:11:47,036 web10k trial 19 start {'hidden_dims': '64-32', 'learning_rate': 0.12582898950973134, 'dropout': 0.2247022482036824, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
+2026-12-17 15:13:09,150 web10k trial 19 COMPLETE valid_ndcg10=0.46231189370155334 elapsed=1167s/7200s
+2026-12-17 15:13:09,180 web10k trial 20 start {'hidden_dims': '64-32', 'learning_rate': 0.2473348739013225, 'dropout': 0.0342104245128768, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
+2026-12-17 15:14:35,670 web10k trial 20 COMPLETE valid_ndcg10=0.46436938643455505 elapsed=1254s/7200s
+2026-12-17 15:14:35,698 web10k trial 21 start {'hidden_dims': '64-32', 'learning_rate': 0.2949680240400153, 'dropout': 0.04000961238474625, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
+2026-12-17 15:16:16,881 web10k trial 21 COMPLETE valid_ndcg10=0.4649284780025482 elapsed=1355s/7200s
+2026-12-17 15:16:16,916 web10k trial 22 start {'hidden_dims': '64-32', 'learning_rate': 0.2659896331911463, 'dropout': 0.018980668672090875, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
+2026-12-17 15:17:44,847 web10k trial 22 COMPLETE valid_ndcg10=0.4586793780326843 elapsed=1443s/7200s
+2026-12-17 15:17:44,873 web10k trial 23 start {'hidden_dims': '64-32', 'learning_rate': 0.11168024407712496, 'dropout': 0.014893635209952169, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
+2026-12-17 15:19:14,349 web10k trial 23 COMPLETE valid_ndcg10=0.44165900349617004 elapsed=1532s/7200s
+2026-12-17 15:19:14,387 web10k trial 24 start {'hidden_dims': '64-32', 'learning_rate': 0.275257047220382, 'dropout': 0.10168272715619998, 'batch_norm_momentum': 0.9, 'loss': 'list_mle'}
+2026-12-17 15:20:40,518 web10k trial 24 COMPLETE valid_ndcg10=0.45061102509498596 elapsed=1618s/7200s
+2026-12-17 15:20:40,556 web10k trial 25 start {'hidden_dims': '64-32', 'learning_rate': 0.20740692201666058, 'dropout': 0.09106010765847608, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 15:22:08,680 web10k trial 25 COMPLETE valid_ndcg10=0.46402984857559204 elapsed=1707s/7200s
+2026-12-17 15:22:08,711 web10k trial 26 start {'hidden_dims': '16-8', 'learning_rate': 0.15989955399809638, 'dropout': 0.0457902560340097, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
+2026-12-17 15:22:50,319 web10k trial 26 COMPLETE valid_ndcg10=0.4625247120857239 elapsed=1748s/7200s
+2026-12-17 15:22:50,341 web10k trial 27 start {'hidden_dims': '64-32', 'learning_rate': 0.23050623373652487, 'dropout': 0.1671818725943083, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
+2026-12-17 15:24:17,998 web10k trial 27 COMPLETE valid_ndcg10=0.46355998516082764 elapsed=1836s/7200s
+2026-12-17 15:24:18,030 web10k trial 28 start {'hidden_dims': '64-32', 'learning_rate': 0.16729956945169042, 'dropout': 0.02036119031412917, 'batch_norm_momentum': 0.9, 'loss': 'pairwise_logistic'}
+2026-12-17 15:25:54,471 web10k trial 28 COMPLETE valid_ndcg10=0.45596662163734436 elapsed=1932s/7200s
+2026-12-17 15:25:54,510 web10k trial 29 start {'hidden_dims': '32-16', 'learning_rate': 0.22392593304491215, 'dropout': 0.09785444952664603, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
+2026-12-17 15:26:50,485 web10k trial 29 COMPLETE valid_ndcg10=0.46509885787963867 elapsed=1988s/7200s
+2026-12-17 15:26:50,511 web10k trial 30 start {'hidden_dims': '32-16', 'learning_rate': 0.14977623348592056, 'dropout': 0.21377264799716278, 'batch_norm_momentum': 0.9, 'loss': 'pairwise_logistic'}
+2026-12-17 15:27:42,614 web10k trial 30 COMPLETE valid_ndcg10=0.4542321264743805 elapsed=2041s/7200s
+2026-12-17 15:27:42,643 web10k trial 31 start {'hidden_dims': '32-16', 'learning_rate': 0.2105659194703873, 'dropout': 0.10563354273121499, 'batch_norm_momentum': 0.9, 'loss': 'pairwise_logistic'}
+2026-12-17 15:28:35,925 web10k trial 31 COMPLETE valid_ndcg10=0.4571406841278076 elapsed=2094s/7200s
+2026-12-17 15:28:35,951 web10k trial 32 start {'hidden_dims': '32-16', 'learning_rate': 0.16381925745684783, 'dropout': 0.08129755723675, 'batch_norm_momentum': 0.9, 'loss': 'list_mle'}
+2026-12-17 15:29:26,939 web10k trial 32 COMPLETE valid_ndcg10=0.4472843110561371 elapsed=2145s/7200s
+2026-12-17 15:29:26,962 web10k trial 33 start {'hidden_dims': '64-32', 'learning_rate': 0.20048532124861762, 'dropout': 0.057568258001696695, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
+2026-12-17 15:30:48,623 web10k trial 33 COMPLETE valid_ndcg10=0.4673154354095459 elapsed=2227s/7200s
+2026-12-17 15:30:48,650 web10k trial 34 start {'hidden_dims': '64-32', 'learning_rate': 0.25095697030142977, 'dropout': 0.06310965046586509, 'batch_norm_momentum': 0.9, 'loss': 'approx_ndcg'}
+2026-12-17 15:32:16,128 web10k trial 34 COMPLETE valid_ndcg10=0.45917463302612305 elapsed=2314s/7200s
+2026-12-17 15:32:16,158 web10k trial 35 start {'hidden_dims': '64-32', 'learning_rate': 0.0643792885200216, 'dropout': 0.043294019094237524, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
+2026-12-17 15:33:36,809 web10k trial 35 COMPLETE valid_ndcg10=0.44134607911109924 elapsed=2395s/7200s
+2026-12-17 15:33:36,839 web10k trial 36 start {'hidden_dims': '32-16', 'learning_rate': 0.13387536043920886, 'dropout': 0.080586706994157, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 15:34:33,097 web10k trial 36 COMPLETE valid_ndcg10=0.46373674273490906 elapsed=2451s/7200s
+2026-12-17 15:34:33,122 web10k trial 37 start {'hidden_dims': '16-8', 'learning_rate': 0.10495090027144058, 'dropout': 0.11301310167830204, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
+2026-12-17 15:35:18,020 web10k trial 37 COMPLETE valid_ndcg10=0.46366843581199646 elapsed=2496s/7200s
+2026-12-17 15:35:18,043 web10k trial 38 start {'hidden_dims': '64-32', 'learning_rate': 0.16005709380049346, 'dropout': 0.10078731896452339, 'batch_norm_momentum': 0.9, 'loss': 'approx_ndcg'}
+2026-12-17 15:36:53,093 web10k trial 38 COMPLETE valid_ndcg10=0.46166959404945374 elapsed=2591s/7200s
+2026-12-17 15:36:53,130 web10k trial 39 start {'hidden_dims': '16-8', 'learning_rate': 0.28785280384003065, 'dropout': 0.07809513312996731, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
+2026-12-17 15:37:33,978 web10k trial 39 COMPLETE valid_ndcg10=0.46375012397766113 elapsed=2632s/7200s
+2026-12-17 15:37:34,002 web10k trial 40 start {'hidden_dims': '32-16', 'learning_rate': 0.2526602605701876, 'dropout': 0.04496819381569692, 'batch_norm_momentum': 0.9, 'loss': 'pairwise_logistic'}
+2026-12-17 15:38:23,447 web10k trial 40 COMPLETE valid_ndcg10=0.4585212469100952 elapsed=2681s/7200s
+2026-12-17 15:38:23,471 web10k trial 41 start {'hidden_dims': '64-32', 'learning_rate': 0.20006246065605474, 'dropout': 0.05479416251332205, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
+2026-12-17 15:39:43,691 web10k trial 41 COMPLETE valid_ndcg10=0.4670635163784027 elapsed=2762s/7200s
+2026-12-17 15:39:43,721 web10k trial 42 start {'hidden_dims': '64-32', 'learning_rate': 0.14557610065663806, 'dropout': 0.029827680419669877, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 15:41:07,635 web10k trial 42 COMPLETE valid_ndcg10=0.4540773332118988 elapsed=2846s/7200s
+2026-12-17 15:41:07,664 web10k trial 43 start {'hidden_dims': '64-32', 'learning_rate': 0.19937652022736607, 'dropout': 0.04029872358050889, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
+2026-12-17 15:42:39,190 web10k trial 43 COMPLETE valid_ndcg10=0.463258296251297 elapsed=2937s/7200s
+2026-12-17 15:42:39,221 web10k trial 44 start {'hidden_dims': '64-32', 'learning_rate': 0.10443435893395901, 'dropout': 0.07794837239524736, 'batch_norm_momentum': 0.9, 'loss': 'approx_ndcg'}
+2026-12-17 15:44:13,254 web10k trial 44 COMPLETE valid_ndcg10=0.46258288621902466 elapsed=3031s/7200s
+2026-12-17 15:44:13,282 web10k trial 45 start {'hidden_dims': '32-16', 'learning_rate': 0.20635078952855213, 'dropout': 0.011690751238580526, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
+2026-12-17 15:45:11,174 web10k trial 45 COMPLETE valid_ndcg10=0.4613858163356781 elapsed=3089s/7200s
+2026-12-17 15:45:11,199 web10k trial 46 start {'hidden_dims': '64-32', 'learning_rate': 0.173798403913358, 'dropout': 0.07567639627597336, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
+2026-12-17 15:46:43,271 web10k trial 46 COMPLETE valid_ndcg10=0.46538934111595154 elapsed=3181s/7200s
+2026-12-17 15:46:43,302 web10k trial 47 start {'hidden_dims': '32-16', 'learning_rate': 0.18884589692002016, 'dropout': 0.15995902542925144, 'batch_norm_momentum': 0.9, 'loss': 'list_mle'}
+2026-12-17 15:47:40,535 web10k trial 47 COMPLETE valid_ndcg10=0.4489268660545349 elapsed=3238s/7200s
+2026-12-17 15:47:40,563 web10k trial 48 start {'hidden_dims': '32-16', 'learning_rate': 0.29014249066059633, 'dropout': 0.1144393713914859, 'batch_norm_momentum': 0.9, 'loss': 'approx_ndcg'}
+2026-12-17 15:48:36,116 web10k trial 48 COMPLETE valid_ndcg10=0.4621921479701996 elapsed=3294s/7200s
+2026-12-17 15:48:36,146 web10k trial 49 start {'hidden_dims': '16-8', 'learning_rate': 0.2928852245227775, 'dropout': 0.13028415604186078, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
+2026-12-17 15:49:17,413 web10k trial 49 COMPLETE valid_ndcg10=0.4605219066143036 elapsed=3335s/7200s
+2026-12-17 15:49:17,437 web10k trial 50 start {'hidden_dims': '64-32', 'learning_rate': 0.1474178041040472, 'dropout': 0.07040399359305195, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
+2026-12-17 15:50:47,352 web10k trial 50 COMPLETE valid_ndcg10=0.464382529258728 elapsed=3425s/7200s
+2026-12-17 15:50:47,382 web10k trial 51 start {'hidden_dims': '32-16', 'learning_rate': 0.2064633477892628, 'dropout': 0.08312828274187145, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
+2026-12-17 15:51:43,744 web10k trial 51 COMPLETE valid_ndcg10=0.46514302492141724 elapsed=3482s/7200s
+2026-12-17 15:51:43,782 web10k trial 52 start {'hidden_dims': '64-32', 'learning_rate': 0.16707507627498808, 'dropout': 0.16725992659960526, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
+2026-12-17 15:53:24,701 web10k trial 52 COMPLETE valid_ndcg10=0.4642743170261383 elapsed=3583s/7200s
+2026-12-17 15:53:24,732 web10k trial 53 start {'hidden_dims': '32-16', 'learning_rate': 0.15988175733253757, 'dropout': 0.03542677757316965, 'batch_norm_momentum': 0.9, 'loss': 'list_mle'}
+2026-12-17 15:54:25,741 web10k trial 53 COMPLETE valid_ndcg10=0.4478364586830139 elapsed=3644s/7200s
+2026-12-17 15:54:25,766 web10k trial 54 start {'hidden_dims': '32-16', 'learning_rate': 0.13250960016286642, 'dropout': 0.031897085814341114, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
+2026-12-17 15:55:24,415 web10k trial 54 COMPLETE valid_ndcg10=0.4596908688545227 elapsed=3702s/7200s
+2026-12-17 15:55:24,453 web10k trial 55 start {'hidden_dims': '32-16', 'learning_rate': 0.16591236315584282, 'dropout': 0.12719273362530964, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 15:56:11,251 web10k trial 55 COMPLETE valid_ndcg10=0.4654169976711273 elapsed=3749s/7200s
+2026-12-17 15:56:11,275 web10k trial 56 start {'hidden_dims': '32-16', 'learning_rate': 0.14335115761145167, 'dropout': 0.16225717580367896, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 15:57:04,022 web10k trial 56 COMPLETE valid_ndcg10=0.4651821255683899 elapsed=3802s/7200s
+2026-12-17 15:57:04,047 web10k trial 57 start {'hidden_dims': '32-16', 'learning_rate': 0.20412668282975177, 'dropout': 0.21547122593870593, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 15:57:56,580 web10k trial 57 COMPLETE valid_ndcg10=0.46266672015190125 elapsed=3855s/7200s
+2026-12-17 15:57:56,604 web10k trial 58 start {'hidden_dims': '32-16', 'learning_rate': 0.08515673697038915, 'dropout': 0.18026582738440194, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 15:58:46,258 web10k trial 58 COMPLETE valid_ndcg10=0.462072491645813 elapsed=3904s/7200s
+2026-12-17 15:58:46,287 web10k trial 59 start {'hidden_dims': '32-16', 'learning_rate': 0.16360210911808665, 'dropout': 0.1553503378404937, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 15:59:37,027 web10k trial 59 COMPLETE valid_ndcg10=0.46542230248451233 elapsed=3955s/7200s
+2026-12-17 15:59:37,054 web10k trial 60 start {'hidden_dims': '32-16', 'learning_rate': 0.12445935692740069, 'dropout': 0.13606670746576996, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:00:26,754 web10k trial 60 COMPLETE valid_ndcg10=0.465278685092926 elapsed=4005s/7200s
+2026-12-17 16:00:26,778 web10k trial 61 start {'hidden_dims': '32-16', 'learning_rate': 0.12021060700132392, 'dropout': 0.13070759210994717, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:01:17,049 web10k trial 61 COMPLETE valid_ndcg10=0.4643489420413971 elapsed=4055s/7200s
+2026-12-17 16:01:17,086 web10k trial 62 start {'hidden_dims': '32-16', 'learning_rate': 0.22811300080510805, 'dropout': 0.13532902054013762, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:02:07,253 web10k trial 62 COMPLETE valid_ndcg10=0.4652925431728363 elapsed=4105s/7200s
+2026-12-17 16:02:07,279 web10k trial 63 start {'hidden_dims': '32-16', 'learning_rate': 0.2932092826132718, 'dropout': 0.1969465203551107, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:03:00,333 web10k trial 63 COMPLETE valid_ndcg10=0.4631553292274475 elapsed=4158s/7200s
+2026-12-17 16:03:00,359 web10k trial 64 start {'hidden_dims': '32-16', 'learning_rate': 0.22365587782626267, 'dropout': 0.15333945879043678, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:03:54,559 web10k trial 64 COMPLETE valid_ndcg10=0.4669463038444519 elapsed=4212s/7200s
+2026-12-17 16:03:54,593 web10k trial 65 start {'hidden_dims': '32-16', 'learning_rate': 0.1754749906569001, 'dropout': 0.1002291670583573, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:04:46,945 web10k trial 65 COMPLETE valid_ndcg10=0.46591293811798096 elapsed=4265s/7200s
+2026-12-17 16:04:46,971 web10k trial 66 start {'hidden_dims': '32-16', 'learning_rate': 0.12936635264180318, 'dropout': 0.20122317762250233, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:05:40,050 web10k trial 66 COMPLETE valid_ndcg10=0.4630467891693115 elapsed=4318s/7200s
+2026-12-17 16:05:40,076 web10k trial 67 start {'hidden_dims': '32-16', 'learning_rate': 0.08451852939955144, 'dropout': 0.07428303031651926, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:06:33,917 web10k trial 67 COMPLETE valid_ndcg10=0.4604060649871826 elapsed=4372s/7200s
+2026-12-17 16:06:33,942 web10k trial 68 start {'hidden_dims': '32-16', 'learning_rate': 0.15800489755203467, 'dropout': 0.12329718835653129, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:07:26,346 web10k trial 68 COMPLETE valid_ndcg10=0.46448686718940735 elapsed=4424s/7200s
+2026-12-17 16:07:26,378 web10k trial 69 start {'hidden_dims': '32-16', 'learning_rate': 0.2774374688559738, 'dropout': 0.08761928902095342, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:08:20,760 web10k trial 69 COMPLETE valid_ndcg10=0.46618664264678955 elapsed=4479s/7200s
+2026-12-17 16:08:20,794 web10k trial 70 start {'hidden_dims': '32-16', 'learning_rate': 0.20492922509887573, 'dropout': 0.16330933106097828, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:09:11,939 web10k trial 70 COMPLETE valid_ndcg10=0.46361133456230164 elapsed=4530s/7200s
+2026-12-17 16:09:11,965 web10k trial 71 start {'hidden_dims': '32-16', 'learning_rate': 0.2948721702493182, 'dropout': 0.11092130550853502, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:10:02,751 web10k trial 71 COMPLETE valid_ndcg10=0.4650993049144745 elapsed=4581s/7200s
+2026-12-17 16:10:02,788 web10k trial 72 start {'hidden_dims': '32-16', 'learning_rate': 0.22941799128316773, 'dropout': 0.039853422241191774, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:10:51,609 web10k trial 72 COMPLETE valid_ndcg10=0.4668193459510803 elapsed=4630s/7200s
+2026-12-17 16:10:51,640 web10k trial 73 start {'hidden_dims': '32-16', 'learning_rate': 0.18047280484055006, 'dropout': 0.05336115182143278, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:11:40,118 web10k trial 73 COMPLETE valid_ndcg10=0.465943843126297 elapsed=4678s/7200s
+2026-12-17 16:11:40,143 web10k trial 74 start {'hidden_dims': '32-16', 'learning_rate': 0.18061338169190894, 'dropout': 0.18614785357778113, 'batch_norm_momentum': 0.99, 'loss': 'pairwise_logistic'}
+2026-12-17 16:12:28,349 web10k trial 74 COMPLETE valid_ndcg10=0.4533824026584625 elapsed=4726s/7200s
+2026-12-17 16:12:28,382 web10k trial 75 start {'hidden_dims': '32-16', 'learning_rate': 0.2559331215810502, 'dropout': 0.05995463835541431, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:13:16,250 web10k trial 75 COMPLETE valid_ndcg10=0.4676186442375183 elapsed=4774s/7200s
+2026-12-17 16:13:16,285 web10k trial 76 start {'hidden_dims': '32-16', 'learning_rate': 0.266959990107416, 'dropout': 0.0598657790711751, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:14:05,441 web10k trial 76 COMPLETE valid_ndcg10=0.46684733033180237 elapsed=4823s/7200s
+2026-12-17 16:14:05,472 web10k trial 77 start {'hidden_dims': '32-16', 'learning_rate': 0.21413383076012987, 'dropout': 0.05603060269319893, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:14:55,598 web10k trial 77 COMPLETE valid_ndcg10=0.46572840213775635 elapsed=4874s/7200s
+2026-12-17 16:14:55,629 web10k trial 78 start {'hidden_dims': '32-16', 'learning_rate': 0.2645670721134363, 'dropout': 0.05288434774472712, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:15:44,942 web10k trial 78 COMPLETE valid_ndcg10=0.465556263923645 elapsed=4923s/7200s
+2026-12-17 16:15:44,972 web10k trial 79 start {'hidden_dims': '32-16', 'learning_rate': 0.2439313843550565, 'dropout': 0.08372236237466797, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:16:40,017 web10k trial 79 COMPLETE valid_ndcg10=0.46518275141716003 elapsed=4978s/7200s
+2026-12-17 16:16:40,048 web10k trial 80 start {'hidden_dims': '32-16', 'learning_rate': 0.16712522630894905, 'dropout': 0.0035176310500783722, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:17:25,541 web10k trial 80 COMPLETE valid_ndcg10=0.43477845191955566 elapsed=5023s/7200s
+2026-12-17 16:17:25,572 web10k trial 81 start {'hidden_dims': '32-16', 'learning_rate': 0.28051709773692207, 'dropout': 0.1521556771417128, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:18:14,082 web10k trial 81 COMPLETE valid_ndcg10=0.46559834480285645 elapsed=5072s/7200s
+2026-12-17 16:18:14,109 web10k trial 82 start {'hidden_dims': '32-16', 'learning_rate': 0.19092280514074342, 'dropout': 0.10610932148697662, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:19:02,278 web10k trial 82 COMPLETE valid_ndcg10=0.465027779340744 elapsed=5120s/7200s
+2026-12-17 16:19:02,317 web10k trial 83 start {'hidden_dims': '32-16', 'learning_rate': 0.18157016256285968, 'dropout': 0.0440290739486761, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:19:51,402 web10k trial 83 COMPLETE valid_ndcg10=0.4651142358779907 elapsed=5169s/7200s
+2026-12-17 16:19:51,433 web10k trial 84 start {'hidden_dims': '32-16', 'learning_rate': 0.27078865757786896, 'dropout': 0.006535853960041471, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:20:41,945 web10k trial 84 COMPLETE valid_ndcg10=0.46131432056427 elapsed=5220s/7200s
+2026-12-17 16:20:41,977 web10k trial 85 start {'hidden_dims': '32-16', 'learning_rate': 0.2928789501871089, 'dropout': 0.07017917224504809, 'batch_norm_momentum': 0.99, 'loss': 'approx_ndcg'}
+2026-12-17 16:21:35,997 web10k trial 85 COMPLETE valid_ndcg10=0.4597838222980499 elapsed=5274s/7200s
+2026-12-17 16:21:36,028 web10k trial 86 start {'hidden_dims': '64-32', 'learning_rate': 0.2105744162364682, 'dropout': 0.021199336072864693, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:22:56,023 web10k trial 86 COMPLETE valid_ndcg10=0.4595184326171875 elapsed=5354s/7200s
+2026-12-17 16:22:56,055 web10k trial 87 start {'hidden_dims': '32-16', 'learning_rate': 0.23995123164390944, 'dropout': 0.034188673815635645, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:23:46,012 web10k trial 87 COMPLETE valid_ndcg10=0.4635007977485657 elapsed=5404s/7200s
+2026-12-17 16:23:46,050 web10k trial 88 start {'hidden_dims': '32-16', 'learning_rate': 0.17859409724569114, 'dropout': 0.075925827436913, 'batch_norm_momentum': 0.99, 'loss': 'approx_ndcg'}
+2026-12-17 16:24:41,664 web10k trial 88 COMPLETE valid_ndcg10=0.46164751052856445 elapsed=5460s/7200s
+2026-12-17 16:24:41,701 web10k trial 89 start {'hidden_dims': '64-32', 'learning_rate': 0.18368040758201792, 'dropout': 0.0016197118087122736, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
+2026-12-17 16:26:01,038 web10k trial 89 COMPLETE valid_ndcg10=0.4395841956138611 elapsed=5539s/7200s
+2026-12-17 16:26:01,070 web10k trial 90 start {'hidden_dims': '32-16', 'learning_rate': 0.24209816207913604, 'dropout': 0.11391809961789112, 'batch_norm_momentum': 0.99, 'loss': 'pairwise_logistic'}
+2026-12-17 16:26:50,227 web10k trial 90 COMPLETE valid_ndcg10=0.4568142592906952 elapsed=5588s/7200s
+2026-12-17 16:26:50,259 web10k trial 91 start {'hidden_dims': '32-16', 'learning_rate': 0.10941689468381968, 'dropout': 0.04420846031943655, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:27:40,728 web10k trial 91 COMPLETE valid_ndcg10=0.46018338203430176 elapsed=5639s/7200s
+2026-12-17 16:27:40,760 web10k trial 92 start {'hidden_dims': '64-32', 'learning_rate': 0.2439357611619103, 'dropout': 0.10710372933438231, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:29:01,870 web10k trial 92 COMPLETE valid_ndcg10=0.4637329578399658 elapsed=5720s/7200s
+2026-12-17 16:29:01,904 web10k trial 93 start {'hidden_dims': '32-16', 'learning_rate': 0.1223722540960085, 'dropout': 0.10320348253742462, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:29:52,525 web10k trial 93 COMPLETE valid_ndcg10=0.46611809730529785 elapsed=5770s/7200s
+2026-12-17 16:29:52,566 web10k trial 94 start {'hidden_dims': '64-32', 'learning_rate': 0.17175696760122483, 'dropout': 0.054176495502949944, 'batch_norm_momentum': 0.9, 'loss': 'pairwise_logistic'}
+2026-12-17 16:31:13,732 web10k trial 94 COMPLETE valid_ndcg10=0.45839908719062805 elapsed=5852s/7200s
+2026-12-17 16:31:13,764 web10k trial 95 start {'hidden_dims': '32-16', 'learning_rate': 0.11098038860542153, 'dropout': 0.0950125839413409, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:32:01,678 web10k trial 95 COMPLETE valid_ndcg10=0.46511200070381165 elapsed=5900s/7200s
+2026-12-17 16:32:01,718 web10k trial 96 start {'hidden_dims': '32-16', 'learning_rate': 0.2894230799835728, 'dropout': 0.029192807665613323, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:32:50,538 web10k trial 96 COMPLETE valid_ndcg10=0.46712011098861694 elapsed=5948s/7200s
+2026-12-17 16:32:50,587 web10k trial 97 start {'hidden_dims': '64-32', 'learning_rate': 0.21271746234811748, 'dropout': 0.07316964161333006, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
+2026-12-17 16:34:11,647 web10k trial 97 COMPLETE valid_ndcg10=0.46761974692344666 elapsed=6030s/7200s
+2026-12-17 16:34:11,683 web10k trial 98 start {'hidden_dims': '32-16', 'learning_rate': 0.13334291754302605, 'dropout': 0.05578572356493602, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:35:00,751 web10k trial 98 COMPLETE valid_ndcg10=0.4626065194606781 elapsed=6079s/7200s
+2026-12-17 16:35:00,783 web10k trial 99 start {'hidden_dims': '64-32', 'learning_rate': 0.14594611376026068, 'dropout': 0.0012719828535084979, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
+2026-12-17 16:36:19,851 web10k trial 99 COMPLETE valid_ndcg10=0.4379788339138031 elapsed=6158s/7200s
+2026-12-17 16:36:19,885 web10k trial 100 start {'hidden_dims': '64-32', 'learning_rate': 0.13744023251998638, 'dropout': 0.09635656083589933, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
+2026-12-17 16:37:40,708 web10k trial 100 COMPLETE valid_ndcg10=0.46334144473075867 elapsed=6239s/7200s
+2026-12-17 16:37:40,742 web10k trial 101 start {'hidden_dims': '32-16', 'learning_rate': 0.07524903106490498, 'dropout': 0.009019176247978822, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:38:29,288 web10k trial 101 COMPLETE valid_ndcg10=0.4334560036659241 elapsed=6287s/7200s
+2026-12-17 16:38:29,320 web10k trial 102 start {'hidden_dims': '32-16', 'learning_rate': 0.18665525520113505, 'dropout': 0.14040021715482673, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:39:17,750 web10k trial 102 COMPLETE valid_ndcg10=0.46363574266433716 elapsed=6336s/7200s
+2026-12-17 16:39:17,790 web10k trial 103 start {'hidden_dims': '32-16', 'learning_rate': 0.2441369594419922, 'dropout': 0.18362723986156157, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:40:08,607 web10k trial 103 COMPLETE valid_ndcg10=0.46323251724243164 elapsed=6387s/7200s
+2026-12-17 16:40:08,664 web10k trial 104 start {'hidden_dims': '64-32', 'learning_rate': 0.23939999790818584, 'dropout': 0.0815677826272028, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
+2026-12-17 16:41:30,597 web10k trial 104 COMPLETE valid_ndcg10=0.46480122208595276 elapsed=6469s/7200s
+2026-12-17 16:41:30,632 web10k trial 105 start {'hidden_dims': '64-32', 'learning_rate': 0.24218199364056706, 'dropout': 0.13698185816193975, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
+2026-12-17 16:42:51,300 web10k trial 105 COMPLETE valid_ndcg10=0.4613535702228546 elapsed=6549s/7200s
+2026-12-17 16:42:51,334 web10k trial 106 start {'hidden_dims': '64-32', 'learning_rate': 0.1999858171974291, 'dropout': 0.11416740909590682, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
+2026-12-17 16:44:10,972 web10k trial 106 COMPLETE valid_ndcg10=0.4662138819694519 elapsed=6629s/7200s
+2026-12-17 16:44:11,005 web10k trial 107 start {'hidden_dims': '64-32', 'learning_rate': 0.17558561806593675, 'dropout': 0.10966981479525992, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
+2026-12-17 16:45:31,874 web10k trial 107 COMPLETE valid_ndcg10=0.4638683795928955 elapsed=6710s/7200s
+2026-12-17 16:45:31,923 web10k trial 108 start {'hidden_dims': '32-16', 'learning_rate': 0.2723429676338773, 'dropout': 0.10009485737747895, 'batch_norm_momentum': 0.99, 'loss': 'list_mle'}
+2026-12-17 16:46:22,894 web10k trial 108 COMPLETE valid_ndcg10=0.4498826861381531 elapsed=6761s/7200s
+2026-12-17 16:46:22,927 web10k trial 109 start {'hidden_dims': '32-16', 'learning_rate': 0.1507246328730136, 'dropout': 0.20760504674949976, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:46:52,931 web10k trial 109 COMPLETE valid_ndcg10=0.4572436809539795 elapsed=6791s/7200s
+2026-12-17 16:46:52,959 web10k trial 110 start {'hidden_dims': '64-32', 'learning_rate': 0.22258049890567158, 'dropout': 0.06053354586385788, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
+2026-12-17 16:48:11,826 web10k trial 110 COMPLETE valid_ndcg10=0.4640240967273712 elapsed=6870s/7200s
+2026-12-17 16:48:11,863 web10k trial 111 start {'hidden_dims': '32-16', 'learning_rate': 0.23637164280401982, 'dropout': 0.012250191669751973, 'batch_norm_momentum': 0.99, 'loss': 'pairwise_logistic'}
+2026-12-17 16:49:00,095 web10k trial 111 COMPLETE valid_ndcg10=0.45710912346839905 elapsed=6918s/7200s
+2026-12-17 16:49:00,130 web10k trial 112 start {'hidden_dims': '32-16', 'learning_rate': 0.2787068482937904, 'dropout': 0.02744537754610826, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:49:41,735 web10k trial 112 COMPLETE valid_ndcg10=0.4669704735279083 elapsed=6960s/7200s
+2026-12-17 16:49:41,762 web10k trial 113 start {'hidden_dims': '64-32', 'learning_rate': 0.109868256497585, 'dropout': 0.1253415987878506, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
+2026-12-17 16:50:55,801 web10k trial 113 COMPLETE valid_ndcg10=0.46222931146621704 elapsed=7034s/7200s
+2026-12-17 16:50:55,843 web10k trial 114 start {'hidden_dims': '64-32', 'learning_rate': 0.2690473383709381, 'dropout': 0.17487000182783735, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
+2026-12-17 16:52:15,798 web10k trial 114 COMPLETE valid_ndcg10=0.4599403440952301 elapsed=7114s/7200s
+2026-12-17 16:52:15,833 web10k trial 115 start {'hidden_dims': '64-32', 'learning_rate': 0.2776507408052063, 'dropout': 0.0610074895334347, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
+2026-12-17 16:53:36,501 web10k trial 115 COMPLETE valid_ndcg10=0.463352233171463 elapsed=7194s/7200s
+2026-12-17 16:53:36,542 web10k trial 116 start {'hidden_dims': '32-16', 'learning_rate': 0.20875397816013258, 'dropout': 0.037187126490454345, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 16:54:24,898 web10k trial 116 COMPLETE valid_ndcg10=0.4649692475795746 elapsed=7243s/7200s
+2026-12-17 16:54:24,940 web10k: 117 trials, CSV in results/web10k_gridsearch.csv
+2026-12-17 16:54:42,666 yahoo trial 0 start {'hidden_dims': '16-8', 'learning_rate': 0.05, 'dropout': 0.5, 'batch_norm_momentum': 0.99, 'loss': 'approx_ndcg'}
+2026-12-17 16:56:30,836 yahoo trial 0 COMPLETE valid_ndcg10=0.7134472727775574 elapsed=108s/7200s
+2026-12-17 16:56:30,856 yahoo trial 1 start {'hidden_dims': '32-16', 'learning_rate': 0.07768811685516967, 'dropout': 0.27244159149844843, 'batch_norm_momentum': 0.99, 'loss': 'pairwise_logistic'}
+2026-12-17 16:59:17,502 yahoo trial 1 COMPLETE valid_ndcg10=0.7504435181617737 elapsed=275s/7200s
+2026-12-17 16:59:17,528 yahoo trial 2 start {'hidden_dims': '16-8', 'learning_rate': 0.06903521707993515, 'dropout': 0.4627983191463305, 'batch_norm_momentum': 0.99, 'loss': 'list_mle'}
+2026-12-17 17:01:12,226 yahoo trial 2 COMPLETE valid_ndcg10=0.7364856600761414 elapsed=390s/7200s
+2026-12-17 17:01:12,244 yahoo trial 3 start {'hidden_dims': '16-8', 'learning_rate': 0.048046413497514796, 'dropout': 0.39026458814322773, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 17:02:56,447 yahoo trial 3 COMPLETE valid_ndcg10=0.7227157354354858 elapsed=494s/7200s
+2026-12-17 17:02:56,466 yahoo trial 4 start {'hidden_dims': '32-16', 'learning_rate': 0.047183412869566586, 'dropout': 0.28421697443432425, 'batch_norm_momentum': 0.99, 'loss': 'pairwise_logistic'}
+2026-12-17 17:04:44,952 yahoo trial 4 COMPLETE valid_ndcg10=0.7430237531661987 elapsed=602s/7200s
+2026-12-17 17:04:44,969 yahoo trial 5 start {'hidden_dims': '32-16', 'learning_rate': 0.10727187395229411, 'dropout': 0.030112735814634917, 'batch_norm_momentum': 0.99, 'loss': 'list_mle'}
+2026-12-17 17:07:26,999 yahoo trial 5 COMPLETE valid_ndcg10=0.7323917150497437 elapsed=764s/7200s
+2026-12-17 17:07:27,017 yahoo trial 6 start {'hidden_dims': '16-8', 'learning_rate': 0.2883686231218229, 'dropout': 0.051022405374014035, 'batch_norm_momentum': 0.9, 'loss': 'approx_ndcg'}
+2026-12-17 17:09:11,460 yahoo trial 6 COMPLETE valid_ndcg10=0.7366553544998169 elapsed=869s/7200s
+2026-12-17 17:09:11,480 yahoo trial 7 start {'hidden_dims': '16-8', 'learning_rate': 0.09321340801728939, 'dropout': 0.0690914756743069, 'batch_norm_momentum': 0.99, 'loss': 'pairwise_logistic'}
+2026-12-17 17:11:00,558 yahoo trial 7 COMPLETE valid_ndcg10=0.7521001696586609 elapsed=978s/7200s
+2026-12-17 17:11:00,578 yahoo trial 8 start {'hidden_dims': '16-8', 'learning_rate': 0.27720085414897183, 'dropout': 0.302422759872523, 'batch_norm_momentum': 0.9, 'loss': 'pairwise_logistic'}
+2026-12-17 17:12:40,104 yahoo trial 8 COMPLETE valid_ndcg10=0.7479825019836426 elapsed=1077s/7200s
+2026-12-17 17:12:40,123 yahoo trial 9 start {'hidden_dims': '32-16', 'learning_rate': 0.012438088147597642, 'dropout': 0.3462360596850099, 'batch_norm_momentum': 0.9, 'loss': 'list_mle'}
+2026-12-17 17:14:56,330 yahoo trial 9 COMPLETE valid_ndcg10=0.6603725552558899 elapsed=1214s/7200s
+2026-12-17 17:14:56,355 yahoo trial 10 start {'hidden_dims': '16-8', 'learning_rate': 0.016244544178389584, 'dropout': 0.11549508050590163, 'batch_norm_momentum': 0.99, 'loss': 'pairwise_logistic'}
+2026-12-17 17:23:21,341 yahoo trial 10 COMPLETE valid_ndcg10=0.7474125027656555 elapsed=1719s/7200s
+2026-12-17 17:23:21,372 yahoo trial 11 start {'hidden_dims': '32-16', 'learning_rate': 0.17858849586724349, 'dropout': 0.19187861176289517, 'batch_norm_momentum': 0.99, 'loss': 'approx_ndcg'}
+2026-12-17 17:52:01,176 yahoo trial 11 COMPLETE valid_ndcg10=0.7337120175361633 elapsed=3439s/7200s
+2026-12-17 17:52:01,205 yahoo trial 12 start {'hidden_dims': '16-8', 'learning_rate': 0.11219486507272303, 'dropout': 0.12810362947819842, 'batch_norm_momentum': 0.99, 'loss': 'pairwise_logistic'}
+2026-12-17 18:00:08,306 yahoo trial 12 COMPLETE valid_ndcg10=0.7513286471366882 elapsed=3926s/7200s
+2026-12-17 18:00:08,328 yahoo trial 13 start {'hidden_dims': '16-8', 'learning_rate': 0.23552219952741704, 'dropout': 0.19370039335580708, 'batch_norm_momentum': 0.99, 'loss': 'pairwise_logistic'}
+2026-12-17 18:05:49,219 yahoo trial 13 COMPLETE valid_ndcg10=0.7497756481170654 elapsed=4267s/7200s
+2026-12-17 18:05:49,252 yahoo trial 14 start {'hidden_dims': '16-8', 'learning_rate': 0.10388542793542364, 'dropout': 0.12642314141481287, 'batch_norm_momentum': 0.99, 'loss': 'pairwise_logistic'}
+2026-12-17 18:11:17,558 yahoo trial 14 COMPLETE valid_ndcg10=0.7504480481147766 elapsed=4595s/7200s
+2026-12-17 18:11:17,587 yahoo trial 15 start {'hidden_dims': '16-8', 'learning_rate': 0.04077636041784628, 'dropout': 0.03400434293007301, 'batch_norm_momentum': 0.99, 'loss': 'softmax'}
+2026-12-17 18:16:29,546 yahoo trial 15 COMPLETE valid_ndcg10=0.6779201030731201 elapsed=4907s/7200s
+2026-12-17 18:16:29,571 yahoo trial 16 start {'hidden_dims': '16-8', 'learning_rate': 0.09793470495219093, 'dropout': 0.1025997047310114, 'batch_norm_momentum': 0.9, 'loss': 'list_mle'}
+2026-12-17 18:17:50,511 yahoo trial 16 COMPLETE valid_ndcg10=0.7500658631324768 elapsed=4988s/7200s
+2026-12-17 18:17:50,537 yahoo trial 17 start {'hidden_dims': '32-16', 'learning_rate': 0.03178412676653598, 'dropout': 0.12086209129417361, 'batch_norm_momentum': 0.9, 'loss': 'pairwise_logistic'}
+2026-12-17 18:19:21,250 yahoo trial 17 COMPLETE valid_ndcg10=0.7474774718284607 elapsed=5079s/7200s
+2026-12-17 18:19:21,275 yahoo trial 18 start {'hidden_dims': '16-8', 'learning_rate': 0.16447158412935675, 'dropout': 0.019256053305704263, 'batch_norm_momentum': 0.9, 'loss': 'pairwise_logistic'}
+2026-12-17 18:20:45,297 yahoo trial 18 COMPLETE valid_ndcg10=0.7523847818374634 elapsed=5163s/7200s
+2026-12-17 18:20:45,323 yahoo trial 19 start {'hidden_dims': '16-8', 'learning_rate': 0.0705892552279123, 'dropout': 0.05653895875083054, 'batch_norm_momentum': 0.9, 'loss': 'pairwise_logistic'}
+2026-12-17 18:22:05,869 yahoo trial 19 COMPLETE valid_ndcg10=0.7535280585289001 elapsed=5243s/7200s
+2026-12-17 18:22:05,896 yahoo trial 20 start {'hidden_dims': '16-8', 'learning_rate': 0.10795721714374605, 'dropout': 0.2570881533067232, 'batch_norm_momentum': 0.9, 'loss': 'pairwise_logistic'}
+2026-12-17 18:23:27,264 yahoo trial 20 COMPLETE valid_ndcg10=0.7475883960723877 elapsed=5325s/7200s
+2026-12-17 18:23:27,296 yahoo trial 21 start {'hidden_dims': '16-8', 'learning_rate': 0.048513195779956934, 'dropout': 0.03652261310670378, 'batch_norm_momentum': 0.9, 'loss': 'pairwise_logistic'}
+2026-12-17 18:24:49,176 yahoo trial 21 COMPLETE valid_ndcg10=0.7532007098197937 elapsed=5407s/7200s
+2026-12-17 18:24:49,203 yahoo trial 22 start {'hidden_dims': '16-8', 'learning_rate': 0.056104432223515986, 'dropout': 0.04600898628854431, 'batch_norm_momentum': 0.9, 'loss': 'pairwise_logistic'}
+2026-12-17 18:26:10,171 yahoo trial 22 COMPLETE valid_ndcg10=0.7554499506950378 elapsed=5488s/7200s
+2026-12-17 18:26:10,216 yahoo trial 23 start {'hidden_dims': '16-8', 'learning_rate': 0.04868784232890584, 'dropout': 0.059714385570978655, 'batch_norm_momentum': 0.9, 'loss': 'list_mle'}
+2026-12-17 18:27:35,134 yahoo trial 23 COMPLETE valid_ndcg10=0.7087813019752502 elapsed=5572s/7200s
+2026-12-17 18:27:35,159 yahoo trial 24 start {'hidden_dims': '16-8', 'learning_rate': 0.032146242934046956, 'dropout': 0.03268660105031124, 'batch_norm_momentum': 0.9, 'loss': 'pairwise_logistic'}
+2026-12-17 18:28:56,373 yahoo trial 24 COMPLETE valid_ndcg10=0.7515949010848999 elapsed=5654s/7200s
+2026-12-17 18:28:56,405 yahoo trial 25 start {'hidden_dims': '16-8', 'learning_rate': 0.0581570216620266, 'dropout': 0.18566864304396183, 'batch_norm_momentum': 0.9, 'loss': 'approx_ndcg'}
+2026-12-17 18:30:21,339 yahoo trial 25 COMPLETE valid_ndcg10=0.7247557640075684 elapsed=5739s/7200s
+2026-12-17 18:30:21,370 yahoo trial 26 start {'hidden_dims': '16-8', 'learning_rate': 0.03913154896040586, 'dropout': 0.14859447722770308, 'batch_norm_momentum': 0.9, 'loss': 'pairwise_logistic'}
+2026-12-17 18:31:43,477 yahoo trial 26 COMPLETE valid_ndcg10=0.7485659718513489 elapsed=5821s/7200s
+2026-12-17 18:31:43,503 yahoo trial 27 start {'hidden_dims': '16-8', 'learning_rate': 0.1797351952940188, 'dropout': 0.08414218413133898, 'batch_norm_momentum': 0.9, 'loss': 'pairwise_logistic'}
+2026-12-17 18:33:05,959 yahoo trial 27 COMPLETE valid_ndcg10=0.7547510266304016 elapsed=5903s/7200s
+2026-12-17 18:33:05,990 yahoo trial 28 start {'hidden_dims': '16-8', 'learning_rate': 0.19565936996121716, 'dropout': 0.13138040301488543, 'batch_norm_momentum': 0.9, 'loss': 'list_mle'}
+2026-12-17 18:34:31,356 yahoo trial 28 COMPLETE valid_ndcg10=0.7515053153038025 elapsed=5989s/7200s
+2026-12-17 18:34:31,382 yahoo trial 29 start {'hidden_dims': '32-16', 'learning_rate': 0.01972078259310537, 'dropout': 0.02147220412807857, 'batch_norm_momentum': 0.9, 'loss': 'pairwise_logistic'}
+2026-12-17 18:36:45,855 yahoo trial 29 COMPLETE valid_ndcg10=0.7487481236457825 elapsed=6123s/7200s
+2026-12-17 18:36:45,882 yahoo trial 30 start {'hidden_dims': '16-8', 'learning_rate': 0.14086712981302316, 'dropout': 0.10127142067202224, 'batch_norm_momentum': 0.9, 'loss': 'pairwise_logistic'}
+2026-12-17 18:38:16,615 yahoo trial 30 COMPLETE valid_ndcg10=0.753737211227417 elapsed=6214s/7200s
+2026-12-17 18:38:16,644 yahoo trial 31 start {'hidden_dims': '16-8', 'learning_rate': 0.17038467719077355, 'dropout': 0.07125856684655467, 'batch_norm_momentum': 0.9, 'loss': 'pairwise_logistic'}
+2026-12-17 18:39:50,803 yahoo trial 31 COMPLETE valid_ndcg10=0.7541025280952454 elapsed=6308s/7200s
+2026-12-17 18:39:50,832 yahoo trial 32 start {'hidden_dims': '16-8', 'learning_rate': 0.16247571883547526, 'dropout': 0.05184481596566614, 'batch_norm_momentum': 0.9, 'loss': 'approx_ndcg'}
+2026-12-17 18:41:24,320 yahoo trial 32 COMPLETE valid_ndcg10=0.7331115007400513 elapsed=6402s/7200s
+2026-12-17 18:41:24,349 yahoo trial 33 start {'hidden_dims': '32-16', 'learning_rate': 0.21760257018056636, 'dropout': 0.06712481430543146, 'batch_norm_momentum': 0.9, 'loss': 'pairwise_logistic'}
+2026-12-17 18:42:50,833 yahoo trial 33 COMPLETE valid_ndcg10=0.7441278696060181 elapsed=6488s/7200s
+2026-12-17 18:42:50,860 yahoo trial 34 start {'hidden_dims': '16-8', 'learning_rate': 0.14208172890887769, 'dropout': 0.152670923395439, 'batch_norm_momentum': 0.9, 'loss': 'softmax'}
+2026-12-17 18:44:28,238 yahoo trial 34 COMPLETE valid_ndcg10=0.7496115565299988 elapsed=6586s/7200s
+2026-12-17 18:44:28,278 yahoo trial 35 start {'hidden_dims': '32-16', 'learning_rate': 0.11938019238460273, 'dropout': 0.060193775919223834, 'batch_norm_momentum': 0.9, 'loss': 'pairwise_logistic'}
+2026-12-17 18:46:50,970 yahoo trial 35 COMPLETE valid_ndcg10=0.7489595413208008 elapsed=6728s/7200s
+2026-12-17 18:46:51,012 yahoo trial 36 start {'hidden_dims': '32-16', 'learning_rate': 0.07888343557854742, 'dropout': 0.21691300106537517, 'batch_norm_momentum': 0.9, 'loss': 'pairwise_logistic'}
+2026-12-17 18:49:09,540 yahoo trial 36 COMPLETE valid_ndcg10=0.7476354241371155 elapsed=6867s/7200s
+2026-12-17 18:49:09,568 yahoo trial 37 start {'hidden_dims': '16-8', 'learning_rate': 0.2934275960120432, 'dropout': 0.10257438107395783, 'batch_norm_momentum': 0.9, 'loss': 'pairwise_logistic'}
+2026-12-17 18:50:31,020 yahoo trial 37 COMPLETE valid_ndcg10=0.7562923431396484 elapsed=6948s/7200s
+2026-12-17 18:50:31,049 yahoo trial 38 start {'hidden_dims': '16-8', 'learning_rate': 0.24021545290739515, 'dropout': 0.06366334740872294, 'batch_norm_momentum': 0.99, 'loss': 'pairwise_logistic'}
+2026-12-17 18:51:51,750 yahoo trial 38 COMPLETE valid_ndcg10=0.754793643951416 elapsed=7029s/7200s
+2026-12-17 18:51:51,786 yahoo trial 39 start {'hidden_dims': '16-8', 'learning_rate': 0.29634424986240293, 'dropout': 0.09815929364851643, 'batch_norm_momentum': 0.9, 'loss': 'pairwise_logistic'}
+2026-12-17 18:53:11,568 yahoo trial 39 COMPLETE valid_ndcg10=0.7565367221832275 elapsed=7109s/7200s
+2026-12-17 18:53:11,607 yahoo trial 40 start {'hidden_dims': '16-8', 'learning_rate': 0.2380823168826689, 'dropout': 0.012848013933222616, 'batch_norm_momentum': 0.9, 'loss': 'pairwise_logistic'}
+2026-12-17 18:54:30,771 yahoo trial 40 COMPLETE valid_ndcg10=0.7526193857192993 elapsed=7188s/7200s
+2026-12-17 18:54:30,801 yahoo trial 41 start {'hidden_dims': '16-8', 'learning_rate': 0.28670020239984095, 'dropout': 0.12046487057024005, 'batch_norm_momentum': 0.9, 'loss': 'pairwise_logistic'}
+2026-12-17 18:55:50,068 yahoo trial 41 COMPLETE valid_ndcg10=0.7544995546340942 elapsed=7267s/7200s
+2026-12-17 18:55:50,090 yahoo: 42 trials, CSV in results/yahoo_gridsearch.csv
